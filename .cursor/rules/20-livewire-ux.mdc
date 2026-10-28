@@ -25,7 +25,7 @@ alwaysApply: false
 
 - Contexto organizacional ativo **sempre visível** no topbar (não só Dashboard/Profile).
 - Command palette (`Ctrl+K` / `/`) é acelerador; o menu lateral permanece o caminho canónico.
-- Secção Facilitador no menu (gated `atuar_como_facilitador`) com badges de pendências quando possível.
+- Menu lateral: `x-nexus.sidebar` (Painel → Facilitador → Organização → Operação → Agenda → Secretaria). Facilitador com badges no contexto ativo; sem repetir Pedidos/Aprovações; eixos dentro do Catálogo; Audiências só como legado.
 
 ## Padrões Livewire
 

@@ -6,6 +6,7 @@ use App\Support\PasswordStrength;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
@@ -41,6 +42,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'ui_theme',
         'ui_palette',
         'ui_sidebar',
+        'ui_preferences',
     ];
 
     /**
@@ -57,6 +59,7 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $casts = [
         'email_verified_at' => 'datetime',
         'is_super_admin' => 'boolean',
+        'ui_preferences' => 'array',
     ];
 
     public function regional(): BelongsTo
@@ -72,6 +75,11 @@ class User extends Authenticatable implements MustVerifyEmail
     public function prayerHouse(): BelongsTo
     {
         return $this->belongsTo(PrayerHouse::class);
+    }
+
+    public function scopedRoleAssignments(): HasMany
+    {
+        return $this->hasMany(ScopedRoleAssignment::class);
     }
 
     public function passwordStrengthLabel(): string
@@ -167,6 +175,35 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Páginas fixadas no shell (máx. 8), em ui_preferences.pinned_pages.
+     *
+     * @return list<array{route: string, label: string, url: string}>
+     */
+    public function pinnedPages(): array
+    {
+        $raw = $this->ui_preferences['pinned_pages'] ?? [];
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($raw as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $route = isset($item['route']) ? (string) $item['route'] : '';
+            $label = isset($item['label']) ? (string) $item['label'] : '';
+            $url = isset($item['url']) ? (string) $item['url'] : '';
+            if ($route === '' || $label === '' || $url === '') {
+                continue;
+            }
+            $out[] = ['route' => $route, 'label' => $label, 'url' => $url];
+        }
+
+        return array_values($out);
+    }
+
+    /**
      * @return list<int>
      */
     public function accessibleRegionalIds(): array
@@ -229,6 +266,12 @@ class User extends Authenticatable implements MustVerifyEmail
             return true;
         }
 
+        // Atribuições escopadas: só adms geríveis (não “todas da regional”).
+        if ($this->scopedRoleAssignments()->exists()) {
+            return app(\App\Services\ScopedAccessService::class)
+                ->canManageAdministration($this, $administration);
+        }
+
         if ($this->administration_id === $administration->id) {
             return true;
         }
@@ -237,10 +280,7 @@ class User extends Authenticatable implements MustVerifyEmail
             return true;
         }
 
-        if ($this->regional_id === $administration->regional_id) {
-            return true;
-        }
-
+        // Legacy sem assignments: regional_id já não implica todas as adms.
         return false;
     }
 

@@ -91,6 +91,25 @@ class EventList extends Component
         $this->resetPage();
     }
 
+    #[On('agenda-events-changed')]
+    public function refreshAfterQuickEdit(): void
+    {
+        // Re-render list after drawer create/update.
+    }
+
+    public function openQuickCreate(string $day): void
+    {
+        $this->authorize('create', Event::class);
+        $this->dispatch('agenda-quick-create', day: $day);
+    }
+
+    public function openQuickEdit(int $eventId): void
+    {
+        $event = Event::query()->findOrFail($eventId);
+        $this->authorize('update', $event);
+        $this->dispatch('agenda-quick-edit', eventId: $eventId);
+    }
+
     public function setView(string $view): void
     {
         if (! in_array($view, ['week', 'list', 'month', 'agenda'], true)) {

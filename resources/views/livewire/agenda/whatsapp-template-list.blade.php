@@ -19,7 +19,7 @@
                 <div class="md:col-span-2">
                     <label class="text-xs font-semibold text-slate-500">Corpo</label>
                     <textarea wire:model="body" data-progress-field rows="10" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-950"></textarea>
-                    <p class="mt-1 text-xs text-slate-500">Placeholders: {event_title}, {date}, {time}, {weekday}, {location}, {location_hybrid}, {dress_code}, {audience_text}, {notes}, {link}, {signature}</p>
+                    <p class="mt-1 text-xs text-slate-500">Placeholders: {event_title}, {date}, {time}, {weekday}, {location}, {location_hybrid}, {dress_code}, {audience_text}, {notes}, {link}, {signature}. Negrito no WhatsApp: *assim*. Evite letras fraktur/matemáticas — use texto normal e emoji comuns.</p>
                     @error('body') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
                 </div>
                 <div class="flex flex-wrap gap-6 md:col-span-2">

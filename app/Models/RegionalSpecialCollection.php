@@ -17,6 +17,7 @@ class RegionalSpecialCollection extends Model
 
     protected $fillable = [
         'regional_id',
+        'administration_id',
         'mode',
         'title',
         'body',

@@ -1,0 +1,14 @@
+# Allowlist for intentional non-secrets (Laravel fixtures / examples).
+title = "CCB Nexus"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Laravel factory/example bcrypt hashes and docs"
+paths = [
+  '''database/factories/.*''',
+  '''database/seeders/.*''',
+  '''\.env\.example$''',
+  '''\.cursor/mcp\.task-master\.example\.json$''',
+]

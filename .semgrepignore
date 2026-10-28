@@ -1,0 +1,13 @@
+vendor/
+node_modules/
+public/build/
+storage/
+bootstrap/cache/
+ftp-deploy/
+ftp-deploy-delta/
+.phpunit.cache/
+.tools/
+# Fixtures Laravel (hashes bcrypt de exemplo, não segredos reais)
+database/factories/
+database/seeders/
+tests/Fixtures/

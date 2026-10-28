@@ -15,7 +15,9 @@ Provar que a fatia cumpre o aceite do gerente e que o que já funcionava continu
 ## Como
 
 - Testes em `tests/Feature` e `tests/Unit`, pequenos e com tempo controlado.
-- Correr `php artisan test` no filtro do módulo e, em mudança larga, a suite.
+- **Regra absoluta:** toda alteração de comportamento na fatia traz **teste de regressão na mesma entrega** (positivo + negativo em authz/escopo). Sem isso a fatia não fecha.
+- Multi-user: reutilizar `tests/Support/CreatesRbacPersonas` e o grafo `RbacPersonaGraph` em vez de reinventar regionais/adms/users.
+- Correr `php artisan test` no filtro do módulo e, em mudança larga, a suite (incl. `ScopeLeakReviewTest` / `RbacPersonaSmokeTest` quando tocar escopo).
 - Falha reportada com teste, comportamento esperado e causa. Corrigir no dono certo (Backend, Frontend, SQL), sem enfraquecer o assert.
 
 ## Fora de escopo

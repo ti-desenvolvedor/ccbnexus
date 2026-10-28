@@ -13,7 +13,7 @@
             <h2 id="baptism-new-revision-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">Criar a revisão R{{ $nextRevision }}?</h2>
             <button type="button" x-on:click="$dispatch('close')" aria-label="Fechar" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-300 dark:hover:bg-slate-900">{!! $closeIcon !!}</button>
         </header>
-        <div class="flex items-center gap-4 px-4 py-6">
+        <div class="flex flex-col items-start gap-4 px-4 py-6 sm:flex-row sm:items-center">
             <span class="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">{!! $revisionIcon !!}</span>
             <p class="min-w-0 text-sm leading-relaxed text-slate-600 dark:text-slate-300">A revisão atual permanece. A nova começa em rascunho, sem as verificações desta.</p>
         </div>
@@ -30,7 +30,7 @@
             <h2 id="baptism-regenerate-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">Atualizar esta revisão?</h2>
             <button type="button" x-on:click="$dispatch('close')" aria-label="Fechar" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-300 dark:hover:bg-slate-900">{!! $closeIcon !!}</button>
         </header>
-        <div class="flex items-center gap-4 px-4 py-6">
+        <div class="flex flex-col items-start gap-4 px-4 py-6 sm:flex-row sm:items-center">
             <span class="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{!! $refreshIcon !!}</span>
             <p class="min-w-0 text-sm leading-relaxed text-slate-600 dark:text-slate-300">A lista é gerada de novo. As verificações e a aprovação desta revisão são apagadas.</p>
         </div>
@@ -47,7 +47,7 @@
             <h2 id="baptism-reset-periods-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">Restaurar os períodos?</h2>
             <button type="button" x-on:click="$dispatch('close')" aria-label="Fechar" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-300 dark:hover:bg-slate-900">{!! $closeIcon !!}</button>
         </header>
-        <div class="flex items-center gap-4 px-4 py-6">
+        <div class="flex flex-col items-start gap-4 px-4 py-6 sm:flex-row sm:items-center">
             <span class="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{!! $restoreIcon !!}</span>
             <p class="min-w-0 text-sm leading-relaxed text-slate-600 dark:text-slate-300">As janelas voltam ao padrão e a lista é gerada de novo. As verificações e a aprovação desta revisão são apagadas.</p>
         </div>
@@ -64,7 +64,7 @@
             <h2 id="baptism-apply-period-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">Aplicar este período?</h2>
             <button type="button" x-on:click="$dispatch('close')" aria-label="Fechar" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-300 dark:hover:bg-slate-900">{!! $closeIcon !!}</button>
         </header>
-        <div class="flex items-center gap-4 px-4 py-6">
+        <div class="flex flex-col items-start gap-4 px-4 py-6 sm:flex-row sm:items-center">
             <span class="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{!! $calendarIcon !!}</span>
             <p class="min-w-0 text-sm leading-relaxed text-slate-600 dark:text-slate-300">A lista é gerada de novo com estas datas. As verificações e a aprovação desta revisão são apagadas.</p>
         </div>

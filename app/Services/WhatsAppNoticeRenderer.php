@@ -37,6 +37,10 @@ class WhatsAppNoticeRenderer
 
         $text = strtr($template->body, $replace);
 
+        // Remove negritos/itálicos vazios na mesma linha (placeholders opcionais).
+        // Não cruzar \n — senão junta o fecho de uma linha com a abertura da seguinte.
+        $text = preg_replace('/\*[ \t]*\*/u', '', $text) ?? $text;
+        $text = preg_replace('/_[ \t]*_/u', '', $text) ?? $text;
         // Limpeza leve: evita placeholders vazios com linhas excessivas.
         $text = preg_replace('/\\n{3,}/', "\n\n", trim($text)) ?? trim($text);
 

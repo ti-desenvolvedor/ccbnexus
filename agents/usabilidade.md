@@ -33,14 +33,23 @@ No topo de cada formulário com **dois ou mais** campos obrigatórios para guard
 - Regional → Administração → Casa de oração (`wire:model.live` + limpar filhos)
 - Desabilitar filho até o pai estar preenchido
 
+## Pedido de acesso (público)
+
+- Rota: `/accesso/solicitar` (atalho `/acesso/solicitar`); link **Solicitar acesso** no login.
+- Formulário em secções: dados pessoais; **onde** (regional *, administração, departamento *); **quem autoriza** (nome *) + mensagem *.
+- Cascata regional → administração/departamento; `x-nexus.searchable-select` e `form-progress`.
+- Fila Facilitador (`/access/requests`): mostrar regional, administração, departamento, quem autoriza e trecho da mensagem (cards abaixo de `md`).
+
 ## Chrome e produtividade
 
 - **Contexto ativo** sempre visível no topbar (não só Dashboard/Profile)
 - Painel: o bloco de listas de batismos resume **Para aprovação** e **Aprovadas**. O selo Publicado do evento não aparece no card de batismo da semana.
 - **Command palette** (`Ctrl+K` / `/`) como acelerador; menu lateral continua canónico
-- **Menu lateral**: o padrão é aberto, com os nomes. Em Perfil → Preferências da conta (ou no botão no rodapé do menu, em ecrã largo) a pessoa pode escolher **Minimizado**. Nesse modo, em `lg+`, fica uma faixa de ícones; o menu completo abre por cima do conteúdo ao passar o mouse, ao focar com o teclado, ou ao tocar numa secção. O conteúdo não muda de largura enquanto o menu está aberto. No telemóvel a gaveta continua com os nomes. Esc fecha o menu aberto por cima.
-- Atalhos: `g d/e/r/u`, `n e/r`, `c` contexto, `?` cheatsheet — ignorar com foco em input
-- Secção **Facilitador** no menu com badges de pendências. Quando essa secção está visível, Pedidos de acesso e Aprovações não se repetem em Organização nem em Agenda.
+- **Topbar (estilo OT)**: estrela para **favoritar** a página atual (sync na conta, máx. 8); dropdown **Fixadas**; **Atalhos** (Ir para + chords); **Telas recentes** (`localStorage`, máx. 8). Só URLs internas; pins não contornam permissão.
+- **Menu lateral** (`x-nexus.sidebar`): o padrão é aberto, com os nomes. Em Perfil → Preferências da conta (ou no botão no rodapé do menu, em ecrã largo) a pessoa pode escolher **Minimizado**. Nesse modo, em `lg+`, fica uma faixa de ícones; o menu completo abre por cima do conteúdo ao passar o mouse, ao focar com o teclado, ou ao tocar numa secção. O conteúdo não muda de largura enquanto o menu está aberto. No telemóvel a gaveta continua com os nomes. Esc fecha o menu aberto por cima. Secções usam cabeçalhos planos (sem cartão); ramos com filete. Sem rótulo genérico «Menu».
+- Ordem canónica: **Painel → Facilitador → Organização → Operação → Agenda → Secretaria**. Em Agenda, eixos ficam dentro de **Catálogo público**. **Audiências** só como legado. WhatsApp de avisos fica em Agenda (não no Facilitador). Secretaria agrupa Relatórios, Boletim e Canais.
+- Atalhos: `g d/e/r/u`, `n e/r`, `?` cheatsheet — ignorar com foco em input
+- Secção **Facilitador** com badges de pendências no **contexto ativo**. Quando visível: Pedidos e Aprovações não se repetem em Organização/Agenda; inclui Novo evento / Nova reserva / Calendário e **Reservas pendentes**.
 - Contexto no topbar: Administração e Casa ficam inativos até o nível anterior estar escolhido, com o motivo no `title` do controle.
 
 ## Mobile
@@ -48,8 +57,11 @@ No topo de cada formulário com **dois ou mais** campos obrigatórios para guard
 - Abaixo de `md` só a barra de ícones (64px) fica fixa no topo. O contexto e o título da página rolam com o conteúdo. A partir de `md` o topo inteiro volta a ser fixo.
 - Contexto no telemóvel: uma linha “Contexto · regional · administração” que abre os três seletores. Abre sozinho quando falta a regional ou há erro.
 - Gaveta do menu: no máximo 85% da largura, botão Fechar no topo, Esc e toque fora fecham, a página por trás não rola. Navegar fecha a gaveta.
-- O botão rápido de tema sai do topo abaixo de `sm`; o tema continua em Aparência.
+- O botão rápido de tema sai do topo abaixo de `sm`; o tema continua em **Aparência**. No telemóvel o menu Aparência usa texto `text-sm`, alvos `min-h-11`, painel até `calc(100vw-1rem)` e rótulos de cor legíveis (não só swatch + texto minúsculo).
+- Cores primárias (Aparência + preferências): catálogo em `config/nexus.php` (`ui.palettes` / `palette_meta`) via `NexusUi` e `x-nexus.palette-picker`. **Marrom** é castanho real; o antigo swatch cinza passou a **Cinza**. Inclui Teal, Roxo, Rosa e pastéis (menta, lilás, pêssego); lista com scroll quando o menu fica alto.
+- No telemóvel o cluster do topbar (favorito, atalhos, recentes, Aparência, conta) usa `gap-0.5` e ícones 44px para caber sem cortar o dropdown.
 - Agenda no telemóvel abre na vista Agenda (dia a dia) quando a URL não fixa outra vista. Mensal continua disponível.
+- Agenda: clique no dia (ou **Adicionar** / célula vazia da semana) abre **drawer** de criação rápida; clique no evento (com permissão) abre drawer de edição. **Abrir completo** vai ao formulário multi-aba. No telemóvel o drawer é bottom sheet (`max-h-[92dvh]`); em `sm+` painel lateral direito.
 - Agenda: **Ocorrências** e **Séries**, e o filtro **Tipo**, ficam sempre visíveis em Calendário, Lista, Mensal e Agenda. Séries lista as séries da regional em qualquer vista; Ocorrências volta à vista escolhida. Situação e Canal continuam em Filtros no telemóvel.
 - Listas com vários filtros: busca sempre visível; os outros filtros ficam atrás de “Filtros (N)” abaixo de `sm`.
 - Abas de formulário longo (evento): grelha de 3 colunas no telemóvel, nunca faixa com scroll lateral.
@@ -63,8 +75,13 @@ No topo de cada formulário com **dois ou mais** campos obrigatórios para guard
 
 - Aprovar/rejeitar: justificativa **obrigatória** + confirmação
 - Confirmar a lista de batismos: cabeçalho com fundo clarinho (verde na confirmação, vermelho na negação) e título na cor de texto normal; no escuro o cartão fica escuro e o cabeçalho usa um tom fundo da mesma cor, sem texto claro sobre fundo claro. Corpo com ícone grande à esquerda e o texto à direita. Rodapé com Cancelar e a ação. Verificar e aprovar não pedem observação. Reprovar pede o que precisa ser ajustado. Nova revisão, atualizar a lista, aplicar período e restaurar períodos pedem confirmação porque refazem a revisão. Ocultar ou mostrar item ou secção não pede, porque desfaz no mesmo botão.
+- Lista de batismos (painel): largura total do conteúdo (sem `max-w-5xl`). Barra de emissão com **Data da lista** + **Gerar / atualizar** em destaque; **Mais ações** (Rn, restaurar, PDF, Word) colapsada abaixo de `sm`. Sem regional no contexto: `x-nexus.alert`. Abas em grelha de 3 no telemóvel. Listagem em **1 coluna**; inclui sempre as secções de boletim (**Coletas especiais**, **Alterações**, **Avisos**), mesmo vazias. Por secção: **Período da secção** colapsado abaixo de `sm`; itens em **cards** abaixo de `md` e linha em `md+`; secção vazia usa `x-nexus.empty-state`. Tipografia operacional `text-sm` (não `text-xs`).
 - Login: o link **Esqueci minha senha** fica debaixo do campo senha, com alvo de 44px, e abre **Recuperar senha**. O e-mail é texto simples, assunto **Redefinir senha no CCB Nexus**, com o endereço para definir a senha. A senha não vai no texto. O link abre **Nova senha** mesmo com alguém já autenticado. A recuperação não informa se o e-mail está cadastrado. O botão de login e o de recuperação enviam um pedido de cada vez. Nos formulários que definem senha nova (registo, nova senha, perfil e ficha do utilizador) a barra por baixo do campo mostra **Fraca**, **Média** ou **Forte**. Fraca não grava. Média cumpre 8 caracteres com maiúscula, minúscula, número e símbolo. Forte tem 12 caracteres. Enquanto a consulta de vazamentos não termina, a barra mostra **Analisando senha…**. Senha fraca ou vazada não grava: o botão de guardar fica desligado até a senha ser média ou forte e não constar em vazamentos. Login, confirmar a senha atual e eliminar a conta não mostram a barra, porque essa senha já existe.
 - Usuários: a lista alterna o fundo das linhas. **Editar**, **Enviar link de senha** e **Personificar** ficam na mesma linha, cada um com ícone e rótulo, alvo de 44px. **Enviar link de senha** pede confirmação e não mostra a senha. **Personificar** pede o motivo do suporte (mínimo 10 caracteres) e troca a sessão para essa pessoa. A linha dessa pessoa fica âmbar enquanto o motivo está aberto. A faixa âmbar no topo mostra **Você** (conta de origem), **Vendo como** (nome, e-mail e âmbito) e **Nesta sessão** (tempo corrido e hora de início). **Encerrar** volta à conta de origem. **Sair** termina a sessão inteira.
+- Secretaria — Avisos, Alterações de culto e Coletas especiais: formulário com labels visíveis (**Válido de**, **Válido até**, **Data da coleta**); lista na mesma página com **Editar**, busca, filtros (tipo/categoria/modo e vigência) e paginação da conta; sem regional no contexto, alerta e lista vazia explícitos. Avisos podem ser regionais (`administration_id` vazio) ou locais (adm ativa/atribuída). O cadastro só aparece na regional ativa. Na Lista de Batismos, entram quando a vigência **cruza o período da lista** (emissão → fim da janela dos eventos), não quando a data de emissão cai dentro da vigência; avisos permanentes entram sempre.
+- Secretaria — **Grupos WhatsApp** (`/secretaria/grupos-whatsapp`): exige regional no contexto; **Editar** preenche o formulário; **Desativar** / **Reativar** controla se aparece na ficha do evento; **Remover** pede confirmação Nexus e apaga o grupo (e o vínculo com eventos). Sem regional: alerta. Lista vazia: `x-nexus.empty-state`.
+- Utilizadores — na edição: bloco **Acessos escopados** (papel + regional + adm opcional + tipos). Copy: cargos da igreja ≠ acessos ao sistema.
+- Evento — tipos dual (Reunião/Treinamento) mostram select **Administração (opcional)**; tipos só-regionais (Batismo/Ceia/Ensaio) não.
 - Confirmações e avisos usam o modal do Nexus (`x-nexus.dialog`). `wire:confirm` abre esse modal, com Cancelar e Confirmar; exclusão, remoção, rejeição e cancelamento usam o botão vermelho. Um aviso simples tem só OK. Não usar `alert`, `confirm` ou `prompt` do navegador. O corpo (ou o cabeçalho, se não houver texto extra) traz sempre um ícone: lixeira para excluir, foto riscada para remover foto, envelope para e-mail, proibido para cancelar, visto para aprovar, x para rejeitar, recarregar para página expirada, triângulo para aviso e círculo de informação para o restante. Alertas de página (`x-nexus.alert`) e mensagens curtas (`x-nexus.inline-message`) usam o mesmo conjunto e não ficam só em texto.
 - Feedback toast/alert imediato
 

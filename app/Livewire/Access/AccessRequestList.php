@@ -67,7 +67,9 @@ class AccessRequestList extends Component
         $this->authorize('viewAny', AccessRequest::class);
 
         $user = auth()->user();
-        $query = AccessRequest::query()->with(['regional', 'administration'])->orderByDesc('created_at');
+        $query = AccessRequest::query()
+            ->with(['regional', 'administration', 'publicDepartment'])
+            ->orderByDesc('created_at');
 
         if (! $user->isSuperAdmin()) {
             $ids = $user->accessibleRegionalIds();

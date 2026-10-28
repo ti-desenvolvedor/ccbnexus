@@ -31,6 +31,29 @@ class EventType extends Model
         return $this->hasOne(EventTypeAudiencePreset::class);
     }
 
+    /**
+     * @return list<string> regional | administration
+     */
+    public function allowedScopes(): array
+    {
+        $scopes = $this->meta['allowed_scopes'] ?? ['regional'];
+        if (! is_array($scopes) || $scopes === []) {
+            return ['regional'];
+        }
+
+        return array_values(array_unique(array_map('strval', $scopes)));
+    }
+
+    public function allowsAdministrationScope(): bool
+    {
+        return in_array('administration', $this->allowedScopes(), true);
+    }
+
+    public function allowsRegionalScopeOnly(): bool
+    {
+        return $this->allowedScopes() === ['regional'];
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()

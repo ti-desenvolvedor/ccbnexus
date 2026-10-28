@@ -10,4 +10,5 @@
         </div>
     </x-slot>
     <livewire:agenda.event-list />
+    <livewire:agenda.event-quick-drawer />
 </x-app-layout>

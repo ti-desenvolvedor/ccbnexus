@@ -100,17 +100,7 @@
                             class="mt-1"
                             :search-placeholder="__('Buscar cor...')"
                             x-on:nexus-select="$store.nexus.setPalette($event.detail)"
-                            :options="collect($this->paletteOptions)->map(fn ($palette) => ['value' => $palette, 'label' => match ($palette) {
-                                'blue' => __('Azul'),
-                                'navy' => __('Azul marinho'),
-                                'green' => __('Verde'),
-                                'green_dark' => __('Verde escuro'),
-                                'red' => __('Vermelho'),
-                                'red_dark' => __('Vermelho escuro'),
-                                'orange' => __('Laranja'),
-                                'brown' => __('Marrom'),
-                                default => $palette,
-                            }])"
+                            :options="\App\Support\NexusUi::paletteSelectOptions()"
                         />
                         <x-input-error class="mt-2" :messages="$errors->get('ui_palette')" />
                     </div>

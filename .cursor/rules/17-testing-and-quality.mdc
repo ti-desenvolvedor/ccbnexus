@@ -8,7 +8,10 @@ alwaysApply: false
 
 ## Regras
 
-- Mudanças em recorrência, conflitos de reserva e regras de negócio devem ter teste unitário/feature quando viável.
+- **Toda alteração de comportamento** exige teste de regressão na mesma entrega (Feature/Unit). Authz/escopo: incluir caso negativo.
+- Multi-user/escopo: preferir `tests/Support/CreatesRbacPersonas`.
+- Mudanças em recorrência, conflitos de reserva e regras de negócio devem ter teste unitário/feature.
 - Evitar regressão: preferir testes pequenos e determinísticos (sem depender de horário local não-controlado).
-- Sempre rodar `php artisan test` após mudanças significativas.
+- Sempre rodar `php artisan test` após mudanças significativas (filtro da fatia + ScopeLeak se authz).
+- Gate produção RBAC: `RbacPersonaSmokeTest` + `ScopedAccessMatrixTest` + `ScopeLeakReviewTest`.
 

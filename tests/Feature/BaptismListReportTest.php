@@ -10,6 +10,7 @@ use App\Models\Event;
 use App\Models\EventType;
 use App\Models\Regional;
 use App\Models\RegionalNotice;
+use App\Models\RegionalScheduleChange;
 use App\Models\User;
 use App\Services\BaptismListReportBuilder;
 use App\Services\BaptismListReportConfirmation;
@@ -280,6 +281,17 @@ class BaptismListReportTest extends TestCase
         ]);
         RegionalNotice::query()->create([
             'regional_id' => $regional->id,
+            'title' => 'Aviso no meio do período',
+            'body' => 'Cruza novembro/dezembro da janela.',
+            'category' => 'geral',
+            'valid_from' => '2026-11-10',
+            'valid_until' => '2026-11-20',
+            'is_active' => true,
+            'is_standing' => false,
+            'sort_order' => 55,
+        ]);
+        RegionalNotice::query()->create([
+            'regional_id' => $regional->id,
             'title' => 'Aviso fora da vigência',
             'body' => 'Não deve aparecer.',
             'category' => 'geral',
@@ -299,7 +311,52 @@ class BaptismListReportTest extends TestCase
         $titles = $report->items->where('section_key', 'avisos')->pluck('payload.title')->all();
         $this->assertContains('Alerta à irmandade - Halloween', $titles);
         $this->assertContains('Aviso só desta lista', $titles);
+        $this->assertContains('Aviso no meio do período', $titles);
         $this->assertNotContains('Aviso fora da vigência', $titles);
+    }
+
+    public function test_builder_includes_schedule_change_when_validity_overlaps_list_period(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+
+        $regional = Regional::query()->create([
+            'name' => 'Regional Alterações',
+            'slug' => 'regional-alteracoes',
+            'is_active' => true,
+        ]);
+        $user = User::factory()->create([
+            'regional_id' => $regional->id,
+            'is_super_admin' => true,
+        ]);
+
+        RegionalScheduleChange::query()->create([
+            'regional_id' => $regional->id,
+            'change_type' => 'cancelamento',
+            'title' => 'Culto cancelado em novembro',
+            'body' => 'Não haverá reunião neste dia.',
+            'valid_from' => '2026-11-10',
+            'valid_until' => '2026-11-20',
+            'is_active' => true,
+        ]);
+        RegionalScheduleChange::query()->create([
+            'regional_id' => $regional->id,
+            'change_type' => 'horario',
+            'title' => 'Mudança já vencida',
+            'body' => 'Não entra.',
+            'valid_from' => '2026-01-01',
+            'valid_until' => '2026-01-31',
+            'is_active' => true,
+        ]);
+
+        $report = app(BaptismListReportBuilder::class)->generateOrSync(
+            $regional->id,
+            Carbon::parse('2026-10-15'),
+            $user,
+        );
+
+        $titles = $report->items->where('section_key', 'alteracoes')->pluck('payload.title')->all();
+        $this->assertContains('Culto cancelado em novembro', $titles);
+        $this->assertNotContains('Mudança já vencida', $titles);
     }
 
     public function test_builder_includes_meeting_events_with_context_and_schedule(): void
@@ -992,6 +1049,87 @@ class BaptismListReportTest extends TestCase
             ->call('showSection', 'batismos');
         $this->assertTrue($revision->fresh('items')->items->where('section_key', 'batismos')->every(fn ($i) => $i->is_visible));
         $this->assertSame([], $revision->fresh()->meta['hidden_sections']);
+    }
+
+    public function test_listagem_shows_bulletin_text_sections_even_when_empty(): void
+    {
+        [$regional, $user] = $this->draftBulletin();
+
+        $this->assertSame(0, BaptismListReportItem::query()
+            ->whereIn('section_key', BaptismListReportBuilder::TEXT_SECTIONS)
+            ->count());
+
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)
+            ->test(BaptismListReportPage::class)
+            ->assertSee('Avisos')
+            ->assertSee('Alterações')
+            ->assertSee('Coletas especiais')
+            ->assertSee('Nenhum registo nesta secção');
+    }
+
+    public function test_listagem_warns_when_bulletin_notices_missing_from_report(): void
+    {
+        [$regional, $user, $report] = $this->draftBulletin();
+
+        RegionalNotice::query()->create([
+            'regional_id' => $regional->id,
+            'title' => 'Permanente Halloween',
+            'body' => 'Texto.',
+            'category' => 'circular',
+            'valid_from' => '2020-01-01',
+            'valid_until' => '2099-12-31',
+            'is_active' => true,
+            'is_standing' => true,
+            'sort_order' => 10,
+        ]);
+
+        $this->assertSame(0, $report->items()->where('section_key', 'avisos')->count());
+
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)
+            ->test(BaptismListReportPage::class)
+            ->assertSee('ainda não')
+            ->assertSee('Gerar / atualizar');
+    }
+
+    public function test_listagem_shows_standing_notices_after_generate(): void
+    {
+        [$regional, $user] = $this->draftBulletin();
+
+        RegionalNotice::query()->create([
+            'regional_id' => $regional->id,
+            'title' => 'Alerta à irmandade - Halloween',
+            'body' => 'Texto Halloween.',
+            'category' => 'circular',
+            'valid_from' => '2020-01-01',
+            'valid_until' => '2099-12-31',
+            'is_active' => true,
+            'is_standing' => true,
+            'sort_order' => 10,
+        ]);
+        RegionalNotice::query()->create([
+            'regional_id' => $regional->id,
+            'title' => 'Aviso só desta lista',
+            'body' => 'Específico.',
+            'category' => 'geral',
+            'valid_from' => '2026-10-01',
+            'valid_until' => '2026-10-31',
+            'is_active' => true,
+            'is_standing' => false,
+            'sort_order' => 50,
+        ]);
+
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)
+            ->test(BaptismListReportPage::class)
+            ->call('generate')
+            ->assertDontSee('ainda não')
+            ->assertSee('Alerta à irmandade - Halloween')
+            ->assertSee('Aviso só desta lista');
     }
 
     /**

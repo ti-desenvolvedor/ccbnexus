@@ -14,6 +14,7 @@ class RegionalNotice extends Model
 
     protected $fillable = [
         'regional_id',
+        'administration_id',
         'title',
         'body',
         'category',

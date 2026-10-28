@@ -68,22 +68,37 @@
                         </div>
                     </div>
 
-                    <div>
+                    <div x-data="{
+                        text() { return this.$refs.waBody?.value ?? ''; },
+                        copy() { navigator.clipboard.writeText(this.text()); },
+                        openWa() {
+                            const t = this.text().trim();
+                            if (!t) return;
+                            window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener,noreferrer');
+                        }
+                    }">
                         <label class="text-xs font-semibold text-slate-500">Texto</label>
-                        <textarea wire:model="body_final" rows="14" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-950"></textarea>
-                    </div>
+                        <textarea
+                            x-ref="waBody"
+                            wire:model="body_final"
+                            rows="14"
+                            class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-950"
+                        ></textarea>
+                        <p class="mt-1 text-xs text-slate-500">No WhatsApp, *texto* fica em negrito. Use emoji comuns; evite letras “especiais” (fraktur), que quebram ao colar.</p>
 
-                    <div class="flex flex-wrap gap-2">
-                        <button
-                            type="button"
-                            class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-                            x-data
-                            @click="navigator.clipboard.writeText(@js($body_final))"
-                        >Copiar</button>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                                @click="copy()"
+                            >Copiar</button>
 
-                        @if ($this->waLink)
-                            <a href="{{ $this->waLink }}" target="_blank" rel="noreferrer" class="inline-flex items-center rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-700">Abrir no WhatsApp</a>
-                        @endif
+                            <button
+                                type="button"
+                                class="inline-flex items-center rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-700"
+                                @click="openWa()"
+                            >Abrir no WhatsApp</button>
+                        </div>
                     </div>
 
                     <div class="border-t border-slate-100 pt-4 dark:border-slate-800">

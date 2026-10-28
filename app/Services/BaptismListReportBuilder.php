@@ -368,7 +368,7 @@ class BaptismListReportBuilder
                 ]);
             }
 
-            foreach ($this->collectCollections($regionalId, $issue) as $item) {
+            foreach ($this->collectCollections($regionalId, $periodStart, $periodEnd) as $item) {
                 $key = $item['source_type'].':'.($item['source_id'] ?? '0').':'.$item['section_key'];
                 BaptismListReportItem::query()->create([
                     'baptism_list_report_id' => $report->id,
@@ -381,7 +381,7 @@ class BaptismListReportBuilder
                 ]);
             }
 
-            foreach ($this->collectChanges($regionalId, $issue) as $item) {
+            foreach ($this->collectChanges($regionalId, $periodStart, $periodEnd) as $item) {
                 $key = $item['source_type'].':'.($item['source_id'] ?? '0').':'.$item['section_key'];
                 BaptismListReportItem::query()->create([
                     'baptism_list_report_id' => $report->id,
@@ -394,7 +394,7 @@ class BaptismListReportBuilder
                 ]);
             }
 
-            foreach ($this->collectNotices($regionalId, $issue) as $item) {
+            foreach ($this->collectNotices($regionalId, $periodStart, $periodEnd) as $item) {
                 $key = $item['source_type'].':'.($item['source_id'] ?? '0').':'.$item['section_key'];
                 BaptismListReportItem::query()->create([
                     'baptism_list_report_id' => $report->id,
@@ -524,19 +524,24 @@ class BaptismListReportBuilder
     }
 
     /**
+     * Texto de boletim (avisos/alterações/coletas) entra quando a vigência
+     * cruza o período da lista (eventos da emissão até o fim da janela),
+     * não quando a data de emissão cai dentro da vigência.
+     *
+     * Sobreposição: valid_from <= periodEnd AND valid_until >= periodStart.
+     *
      * @return list<array{section_key: string, source_type: string, source_id: int|null, payload: array}>
      */
-    protected function collectNotices(int $regionalId, Carbon $issue): array
+    protected function collectNotices(int $regionalId, Carbon $periodStart, Carbon $periodEnd): array
     {
         return RegionalNotice::query()
             ->where('regional_id', $regionalId)
             ->where('is_active', true)
-            ->where(function ($q) use ($issue) {
-                // Permanentes (Halloween, Eleições, etc.) + avisos com vigência na data da lista.
+            ->where(function ($q) use ($periodStart, $periodEnd) {
                 $q->where('is_standing', true)
-                    ->orWhere(function ($q2) use ($issue) {
-                        $q2->whereDate('valid_from', '<=', $issue)
-                            ->whereDate('valid_until', '>=', $issue);
+                    ->orWhere(function ($q2) use ($periodStart, $periodEnd) {
+                        $q2->whereDate('valid_from', '<=', $periodEnd)
+                            ->whereDate('valid_until', '>=', $periodStart);
                     });
             })
             ->orderBy('sort_order')
@@ -559,13 +564,13 @@ class BaptismListReportBuilder
     /**
      * @return list<array{section_key: string, source_type: string, source_id: int|null, payload: array}>
      */
-    protected function collectChanges(int $regionalId, Carbon $issue): array
+    protected function collectChanges(int $regionalId, Carbon $periodStart, Carbon $periodEnd): array
     {
         return RegionalScheduleChange::query()
             ->where('regional_id', $regionalId)
             ->where('is_active', true)
-            ->whereDate('valid_from', '<=', $issue)
-            ->whereDate('valid_until', '>=', $issue)
+            ->whereDate('valid_from', '<=', $periodEnd)
+            ->whereDate('valid_until', '>=', $periodStart)
             ->orderBy('title')
             ->get()
             ->map(fn (RegionalScheduleChange $c) => [
@@ -584,13 +589,13 @@ class BaptismListReportBuilder
     /**
      * @return list<array{section_key: string, source_type: string, source_id: int|null, payload: array}>
      */
-    protected function collectCollections(int $regionalId, Carbon $issue): array
+    protected function collectCollections(int $regionalId, Carbon $periodStart, Carbon $periodEnd): array
     {
         return RegionalSpecialCollection::query()
             ->where('regional_id', $regionalId)
             ->where('is_active', true)
-            ->whereDate('valid_from', '<=', $issue)
-            ->whereDate('valid_until', '>=', $issue)
+            ->whereDate('valid_from', '<=', $periodEnd)
+            ->whereDate('valid_until', '>=', $periodStart)
             ->orderBy('mode')
             ->orderBy('title')
             ->get()

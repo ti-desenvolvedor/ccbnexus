@@ -18,6 +18,7 @@ class Event extends Model
 
     protected $fillable = [
         'regional_id',
+        'administration_id',
         'title',
         'description',
         'event_type_id',
@@ -87,6 +88,11 @@ class Event extends Model
     public function regional(): BelongsTo
     {
         return $this->belongsTo(Regional::class);
+    }
+
+    public function administration(): BelongsTo
+    {
+        return $this->belongsTo(Administration::class);
     }
 
     public function eventType(): BelongsTo

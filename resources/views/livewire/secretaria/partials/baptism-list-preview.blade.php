@@ -24,12 +24,12 @@
                             : ($titles[$section] ?? $section);
                     @endphp
                     <h3 class="bg-[#B3DDF2] px-2 py-1 text-center text-xs font-bold text-black">{{ $sectionTitle }}</h3>
-                    <ul class="divide-y divide-slate-300 border border-t-0 border-slate-300">
+                    <ul class="divide-y divide-slate-200 border border-t-0 border-slate-300 dark:divide-slate-700 dark:border-slate-700">
                         @foreach ($items as $item)
                             @php
                                 $p = $item->payload ?: [];
                             @endphp
-                            <li class="px-2 py-1 text-xs leading-snug text-slate-900">
+                            <li class="px-3 py-2.5 text-sm leading-relaxed text-slate-900 dark:text-slate-100">
                                 @if (($p['status'] ?? null) === 'pending_approval')
                                     <span class="mr-1 font-semibold text-amber-800">Para aprovar</span>
                                 @endif

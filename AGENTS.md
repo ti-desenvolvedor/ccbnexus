@@ -16,6 +16,13 @@ Este projeto usa um fluxo fixo de “papéis” para guiar a implementação com
 
 - Laravel 10+, Livewire, TailwindCSS, MySQL, Redis
 - SOLID, Clean Architecture, Service Layer, Repository (quando necessário)
+- Cursor: regra TALL (`.cursor/rules/02-tall-stack.mdc`), Context7 MCP (`.cursor/mcp.json`), pre-commit gitleaks+Semgrep (`scripts/install-dev-hooks.ps1`). Task Master só quando o backlog crescer (`.cursor/mcp.task-master.example.json`).
+
+### Regra de qualidade (obrigatória)
+
+- **Toda alteração de comportamento** (schema, service, policy, Livewire, query, validação) exige **teste de regressão na mesma entrega** (Feature ou Unit), com pelo menos um caso negativo quando houver authz/escopo.
+- Fatia/PR sem esse teste **não fecha**. Preferir alargar `ScopeLeakReviewTest`, `RbacPersonaSmokeTest` / matriz RBAC, ou o módulo tocado — não enfraquecer asserts existentes.
+- Só copy/docs sem mudança de comportamento ficam isentos.
 
 ### Módulos alvo (expansão)
 
@@ -122,7 +129,9 @@ O cadastro plano de “público” (`Audience` com nome/slug apenas) é **insufi
 | Feito | Revisão 2026-10: escrita da secretaria separada de `visualizar_relatorios`; registo sem regional invisível fora do super-admin; pedido de acesso não cruza regional |
 | Feito | Lista de batismos: verificação por pessoa (botão verificado) e aprovação da publicação só com pelo menos uma verificação |
 | Feito | Recuperar senha visível no login; admin envia link de redefinição; impersonate de suporte com auditoria (`personificar_usuario` fora dos papéis por omissão) |
-| Próximo | RBAC escopado (decisão de produto em `docs/RBAC_SCOPED_DESIGN.md`); retirar CRUD `audiences`; pessoas N:N |
+| Feito | Secretaria: CRUD listar/criar/editar de Avisos, Alterações de culto e Coletas especiais com labels de data e lista na mesma página |
+| Feito | RBAC escopado Opção B (`scoped_role_assignments`, `events.administration_id`, tipos `allowed_scopes`, personas/matriz de teste) |
+| Próximo | Retirar CRUD `audiences`; pessoas N:N; casa de oração como dono de evento/aviso |
 
 ### Impeccable (UI)
 

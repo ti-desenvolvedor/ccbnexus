@@ -99,8 +99,19 @@ new #[Layout('layouts.guest')] class extends Component
             </label>
         </div>
 
-        <div class="flex items-center justify-end mt-4">
-            <x-primary-button wire:loading.attr="disabled" wire:target="login">
+        <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            @if (Route::has('access.request'))
+                <a
+                    href="{{ route('access.request') }}"
+                    wire:navigate
+                    class="inline-flex min-h-11 items-center justify-center text-sm font-semibold text-slate-700 underline decoration-slate-400 underline-offset-4 hover:text-slate-950 focus:outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-primary-500"
+                >
+                    {{ __('Solicitar acesso') }}
+                </a>
+            @else
+                <span></span>
+            @endif
+            <x-primary-button wire:loading.attr="disabled" wire:target="login" class="w-full sm:w-auto">
                 <span wire:loading.remove wire:target="login">{{ __('Log in') }}</span>
                 <span wire:loading wire:target="login">Entrando…</span>
             </x-primary-button>

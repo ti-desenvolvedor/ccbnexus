@@ -51,6 +51,27 @@
                         <label for="event-type" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Tipo</label>
                         <x-nexus.searchable-select id="event-type" wire:model.live="event_type_id" class="mt-1" empty-label="—" search-placeholder="Buscar tipo..." :options="$eventTypes" />
                     </div>
+                    @php
+                        $selectedEventType = $event_type_id
+                            ? \App\Models\EventType::query()->find($event_type_id)
+                            : null;
+                        $typeAllowsAdmin = $selectedEventType?->allowsAdministrationScope() ?? false;
+                    @endphp
+                    @if ($typeAllowsAdmin && $regional_id)
+                        <div>
+                            <label for="event-administration" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Administração (opcional)</label>
+                            <p class="mt-0.5 text-[11px] text-slate-500">Vazio = evento regional. Preenchido = dono local.</p>
+                            <x-nexus.searchable-select
+                                id="event-administration"
+                                wire:model.live="administration_id"
+                                class="mt-1"
+                                empty-label="Regional (sem adm)"
+                                search-placeholder="Buscar administração..."
+                                :options="\App\Models\Administration::query()->where('regional_id', $regional_id)->where('is_active', true)->orderBy('name')->get(['id','name'])"
+                            />
+                            @error('administration_id') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
+                        </div>
+                    @endif
                     <div>
                         <label for="event-format" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Formato</label>
                         <x-nexus.searchable-select

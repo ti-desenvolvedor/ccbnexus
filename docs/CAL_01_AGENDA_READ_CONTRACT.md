@@ -79,7 +79,7 @@ Ordem, alinhada a `EventList` e a `EventPolicy::view`:
 
 PDF é ação sensível. Se o contexto ativo não for uma única regional, `AgendaReadQuery` recusa com exceção de domínio `AgendaRegionalContextRequired`. Não gera PDF multi-regional nem PDF de eventos com `regional_id` nulo. A tela, nesse caso, continua a listar o que as regras 2–3 permitem.
 
-Administração e casa de oração não filtram evento: o modelo não tem essas FKs. Não inventar filtro.
+Administração: `events.administration_id` (nullable) é o dono local; `null` = evento regional. `AgendaReadQuery` restringe via `ScopedAccessService` (atribuições). Casa de oração ainda não filtra evento.
 
 ## Filtros partilhados
 

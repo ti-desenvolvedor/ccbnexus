@@ -7,6 +7,7 @@ use App\Exceptions\Agenda\InvalidAgendaReadCriteria;
 use App\Models\Event;
 use App\Models\User;
 use App\Services\OrganizationalContextService;
+use App\Services\ScopedAccessService;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,6 +20,7 @@ class AgendaReadQuery
 
     public function __construct(
         protected OrganizationalContextService $context,
+        protected ScopedAccessService $scopedAccess,
     ) {}
 
     public function read(User $user, AgendaReadCriteria $criteria): AgendaReadResult
@@ -181,8 +183,7 @@ class AgendaReadQuery
         }
 
         if (! $user->isSuperAdmin()) {
-            $ids = $user->accessibleRegionalIds();
-            $query->whereIn('events.regional_id', $ids === [] ? [-1] : $ids);
+            $this->scopedAccess->constrainEventsQuery($query, $user);
         }
 
         if ($regionalId !== null) {

@@ -59,6 +59,7 @@ Route::view('profile', 'profile')
 Route::view('/accesso/solicitar', 'pages.public.access-request')
     ->middleware('throttle:10,1')
     ->name('access.request');
+Route::redirect('/acesso/solicitar', '/accesso/solicitar');
 
 Route::middleware(['auth', 'verified', 'nexus.context'])->prefix('agenda')->group(function () {
     Route::view('/events', 'pages.agenda.events-index')->name('agenda.events.index');

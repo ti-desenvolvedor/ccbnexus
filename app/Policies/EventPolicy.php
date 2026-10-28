@@ -4,9 +4,14 @@ namespace App\Policies;
 
 use App\Models\Event;
 use App\Models\User;
+use App\Services\ScopedAccessService;
 
 class EventPolicy
 {
+    public function __construct(
+        protected ScopedAccessService $scopedAccess,
+    ) {}
+
     public function viewAny(User $user): bool
     {
         return $user->isSuperAdmin() || $user->can('visualizar_evento');
@@ -26,7 +31,7 @@ class EventPolicy
             return false;
         }
 
-        return $user->canAccessRegional($event->regional);
+        return $this->scopedAccess->canOnEvent($user, 'visualizar_evento', $event);
     }
 
     public function create(User $user): bool
@@ -36,17 +41,29 @@ class EventPolicy
 
     public function update(User $user, Event $event): bool
     {
-        return ($user->isSuperAdmin() || $user->can('editar_evento')) && $this->view($user, $event);
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->scopedAccess->canOnEvent($user, 'editar_evento', $event);
     }
 
     public function cancel(User $user, Event $event): bool
     {
-        return ($user->isSuperAdmin() || $user->can('cancelar_evento')) && $this->view($user, $event);
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->scopedAccess->canOnEvent($user, 'cancelar_evento', $event);
     }
 
     public function approve(User $user, Event $event): bool
     {
-        return ($user->isSuperAdmin() || $user->can('aprovar_evento')) && $this->view($user, $event);
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->scopedAccess->canOnEvent($user, 'aprovar_evento', $event);
     }
 
     /**

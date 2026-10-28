@@ -30,7 +30,13 @@
                         @php
                             $cell = $weekBlocks[$day['date'].'|'.$hour] ?? ['starts' => [], 'continues' => false];
                         @endphp
-                        <td class="min-h-[44px] px-1 py-1 align-top {{ $cell['continues'] ? 'bg-emerald-50/80 dark:bg-emerald-950/30' : '' }}">
+                        <td
+                            class="min-h-[44px] px-1 py-1 align-top {{ $cell['continues'] ? 'bg-emerald-50/80 dark:bg-emerald-950/30' : '' }} {{ $canCreate && empty($cell['starts']) ? 'cursor-pointer hover:bg-primary-50/60 dark:hover:bg-primary-950/30' : '' }}"
+                            @if ($canCreate && empty($cell['starts']))
+                                wire:click="openQuickCreate('{{ $day['date'] }}')"
+                                title="{{ __('Novo evento neste dia') }}"
+                            @endif
+                        >
                             @foreach ($cell['starts'] as $block)
                                 @php
                                     $tone = match ($block['status']) {
@@ -40,7 +46,7 @@
                                     };
                                 @endphp
                                 @if (! empty($canUpdate[$block['editId']]))
-                                    <a href="{{ route('agenda.events.edit', $block['editId']) }}" wire:navigate class="mb-1 block truncate rounded-lg px-1 py-1 font-semibold {{ $tone }}">{{ $block['time'] }} {{ $block['title'] }}@if ($block['status']) · {{ $block['status'] }} @endif</a>
+                                    <button type="button" wire:click.stop="openQuickEdit({{ (int) $block['editId'] }})" class="mb-1 block w-full truncate rounded-lg px-1 py-1 text-left font-semibold {{ $tone }}">{{ $block['time'] }} {{ $block['title'] }}@if ($block['status']) · {{ $block['status'] }} @endif</button>
                                 @else
                                     <div class="mb-1 truncate rounded-lg px-1 py-1 font-semibold {{ $tone }}">{{ $block['time'] }} {{ $block['title'] }}@if ($block['status']) · {{ $block['status'] }} @endif</div>
                                 @endif

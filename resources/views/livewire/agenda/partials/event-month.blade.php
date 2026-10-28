@@ -21,17 +21,28 @@
                     <tr>
                         @foreach ($week as $day)
                             <td class="h-24 overflow-hidden border-t border-slate-100 px-1 py-1 align-top dark:border-slate-800 {{ $day['inMonth'] ? '' : 'bg-slate-50 text-slate-600 dark:bg-slate-900/40 dark:text-slate-300' }} {{ $day['isToday'] ? 'ring-2 ring-inset ring-primary-500' : '' }}">
-                                <div class="font-semibold">{{ $day['day'] }}</div>
+                                <div class="flex items-center justify-between gap-1">
+                                    <span class="font-semibold">{{ $day['day'] }}</span>
+                                    @if ($canCreate && $day['inMonth'])
+                                        <button
+                                            type="button"
+                                            wire:click="openQuickCreate('{{ $day['date'] }}')"
+                                            class="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md text-primary-700 hover:bg-primary-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-300 dark:hover:bg-primary-950"
+                                            title="{{ __('Novo evento neste dia') }}"
+                                            aria-label="{{ __('Novo evento em :date', ['date' => $day['date']]) }}"
+                                        >+</button>
+                                    @endif
+                                </div>
                                 @if ($day['inMonth'] && ! empty($holidaysByDate[$day['date']] ?? []))
                                     <div class="truncate text-[11px] font-semibold leading-4 text-amber-800 dark:text-amber-200" title="{{ implode(' · ', $holidaysByDate[$day['date']]) }}">{{ implode(' · ', $holidaysByDate[$day['date']]) }}</div>
                                 @endif
                                 @foreach ($day['events'] as $event)
                                     @php
                                         $pending = ($event['status'] ?? null) === 'Pendente';
-                                        $chip = 'mt-1 block truncate '.($pending ? 'font-semibold text-amber-800 dark:text-amber-200' : 'text-primary-700 dark:text-primary-300');
+                                        $chip = 'mt-1 block w-full truncate text-left '.($pending ? 'font-semibold text-amber-800 dark:text-amber-200' : 'text-primary-700 dark:text-primary-300');
                                     @endphp
                                     @if (! empty($canUpdate[$event['editId']]))
-                                        <a href="{{ route('agenda.events.edit', $event['editId']) }}" wire:navigate class="{{ $chip }} hover:underline">{{ $event['time'] }} {{ $event['title'] }}@if ($pending) · Pendente @endif</a>
+                                        <button type="button" wire:click="openQuickEdit({{ (int) $event['editId'] }})" class="{{ $chip }} hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">{{ $event['time'] }} {{ $event['title'] }}@if ($pending) · Pendente @endif</button>
                                     @else
                                         <div class="{{ $chip }}">{{ $event['time'] }} {{ $event['title'] }}@if ($pending) · Pendente @endif</div>
                                     @endif

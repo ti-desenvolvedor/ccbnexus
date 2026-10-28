@@ -43,7 +43,7 @@
                         <h2 id="baptism-check-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">{{ $checkedByMe ? 'Retirar a verificação?' : 'Confirmar verificação?' }}</h2>
                         <button type="button" x-on:click="$dispatch('close')" aria-label="Fechar" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-300 dark:hover:bg-slate-900">{!! $closeIcon !!}</button>
                     </header>
-                    <div class="flex items-center gap-4 px-4 py-6">
+                    <div class="flex flex-col items-start gap-4 px-4 py-6 sm:flex-row sm:items-center">
                         @if ($checkedByMe)
                             <span class="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{!! $undoIconLg !!}</span>
                         @else
@@ -146,7 +146,7 @@
                                 <h2 id="baptism-approve-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">Aprovar a publicação?</h2>
                                 <button type="button" x-on:click="$dispatch('close')" aria-label="Fechar" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-300 dark:hover:bg-slate-900">{!! $closeIcon !!}</button>
                             </header>
-                            <div class="flex items-center gap-4 px-4 py-6">
+                            <div class="flex flex-col items-start gap-4 px-4 py-6 sm:flex-row sm:items-center">
                                 <span class="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">{!! $sealIconLg !!}</span>
                                 <p class="min-w-0 text-sm leading-relaxed text-slate-600 dark:text-slate-300">Esta revisão passa a versão validada.</p>
                             </div>

@@ -1,0 +1,12 @@
+---
+description: Usar Context7 MCP para documentação atualizada de bibliotecas
+alwaysApply: true
+---
+
+# Context7
+
+Quando o pedido envolver APIs/docs de bibliotecas externas (Laravel, Livewire, Tailwind, Spatie, DomPDF, PHPUnit, Redis, etc.), **usar o MCP Context7** antes de inventar sintaxe a partir do training data.
+
+- Preferir IDs conhecidos quando possível (ex.: `/laravel/framework`, `/livewire/livewire`).
+- Não colar API keys do Context7 no código nem no git.
+- Se o MCP estiver offline, dizer isso e cair para conhecimento geral com ressalva.

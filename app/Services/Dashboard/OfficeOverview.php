@@ -265,6 +265,48 @@ class OfficeOverview
     }
 
     /**
+     * Contagens das filas do menu Facilitador (escopo do contexto ativo).
+     *
+     * @return array{access: int, approvals: int, reservations: int, total: int}
+     */
+    public function pendingQueueCounts(User $user): array
+    {
+        $regionalId = $this->context->activeRegionalId();
+
+        $access = $user->can('viewAny', AccessRequest::class)
+            ? $this->accessRequests($user, $regionalId)->where('status', 'pending')->count()
+            : 0;
+
+        $approvals = $user->can('viewAny', Approval::class)
+            ? Approval::query()
+                ->where('status', 'pending')
+                ->where('approvable_type', Event::class)
+                ->whereHasMorph('approvable', [Event::class], function (Builder $query) use ($user, $regionalId) {
+                    $this->constrainEvents($query, $user, $regionalId);
+                })
+                ->count()
+            : 0;
+
+        $reservations = 0;
+        if ($user->can('viewAny', RoomReservation::class)) {
+            $roomIds = $this->roomIds($user, $regionalId);
+            $reservations = $roomIds->isEmpty()
+                ? 0
+                : RoomReservation::query()
+                    ->whereIn('meeting_room_id', $roomIds)
+                    ->where('status', 'pending')
+                    ->count();
+        }
+
+        return [
+            'access' => $access,
+            'approvals' => $approvals,
+            'reservations' => $reservations,
+            'total' => $access + $approvals + $reservations,
+        ];
+    }
+
+    /**
      * @param  array{label: string, value: int, hint: string, href: ?string}  $stat
      * @return array{label: string, value: int, hint: string, href: ?string}
      */

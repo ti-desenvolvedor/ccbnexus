@@ -18,6 +18,9 @@ class AccessRequest extends Model
         'email',
         'phone',
         'message',
+        'authorizer_name',
+        'department_name',
+        'public_department_id',
         'regional_id',
         'administration_id',
         'status',
@@ -48,6 +51,11 @@ class AccessRequest extends Model
         return $this->belongsTo(Administration::class);
     }
 
+    public function publicDepartment(): BelongsTo
+    {
+        return $this->belongsTo(PublicDepartment::class, 'public_department_id');
+    }
+
     public function provisionedUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'provisioned_user_id');
@@ -57,7 +65,8 @@ class AccessRequest extends Model
     {
         return LogOptions::defaults()
             ->logOnly([
-                'name', 'email', 'phone', 'regional_id', 'administration_id',
+                'name', 'email', 'phone', 'message', 'authorizer_name', 'department_name',
+                'public_department_id', 'regional_id', 'administration_id',
                 'status', 'reviewed_by_user_id', 'reviewed_at', 'review_note', 'provisioned_user_id',
             ])
             ->logOnlyDirty()

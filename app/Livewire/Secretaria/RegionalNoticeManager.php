@@ -2,13 +2,20 @@
 
 namespace App\Livewire\Secretaria;
 
+use App\Livewire\Concerns\UsesAccountPagination;
 use App\Models\RegionalNotice;
 use App\Services\OrganizationalContextService;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 class RegionalNoticeManager extends Component
 {
+    use UsesAccountPagination;
+    use WithPagination;
+
+    protected $paginationTheme = 'tailwind';
+
     public string $title = '';
 
     public string $body = '';
@@ -25,17 +32,48 @@ class RegionalNoticeManager extends Component
 
     public ?int $editingId = null;
 
+    public string $search = '';
+
+    public string $categoryFilter = '';
+
+    public string $kindFilter = '';
+
+    public string $periodFilter = '';
+
+    /** null = aviso regional; preenchido = local da administração */
+    public ?int $administration_id = null;
+
     public function mount(): void
     {
         abort_unless(auth()->user()?->can('editar_evento') || auth()->user()?->can('visualizar_relatorios'), 403);
-        $this->valid_from = now()->toDateString();
-        $this->valid_until = now()->addDays(30)->toDateString();
+        $this->resetForm();
+    }
+
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingCategoryFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingKindFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingPeriodFilter(): void
+    {
+        $this->resetPage();
     }
 
     #[On('nexus-context-updated')]
     public function onContextUpdated(): void
     {
-        //
+        $this->resetForm();
+        $this->resetPage();
     }
 
     public function save(OrganizationalContextService $context): void
@@ -52,8 +90,32 @@ class RegionalNoticeManager extends Component
             'is_standing' => ['boolean'],
             'sort_order' => ['integer', 'min:0', 'max:9999'],
         ]);
+        $adminId = $this->administration_id ?: $context->activeAdministrationId();
+        $user = auth()->user();
+        if ($adminId && $user && ! $user->isSuperAdmin()) {
+            $admin = \App\Models\Administration::query()->find($adminId);
+            abort_unless($admin && $user->canAccessAdministration($admin), 403);
+        }
+        // Só-adm: forçar aviso local da sua adm; regional assignment pode gravar regional (null).
+        if ($user && ! $user->isSuperAdmin() && $user->scopedRoleAssignments()->exists()) {
+            $manageable = app(\App\Services\ScopedAccessService::class)->manageableAdministrationIds($user, $rid);
+            $hasRegionalAssignment = $user->scopedRoleAssignments()
+                ->where('regional_id', $rid)
+                ->whereNull('administration_id')
+                ->exists();
+            if ($manageable !== [] && ! $hasRegionalAssignment) {
+                abort_unless($adminId && in_array((int) $adminId, $manageable, true), 403);
+            }
+            if (! $hasRegionalAssignment && $manageable !== []) {
+                $adminId = (int) ($adminId ?: $manageable[0]);
+            }
+            if ($hasRegionalAssignment && ! $adminId) {
+                $adminId = null;
+            }
+        }
         $payload = array_merge($data, [
             'regional_id' => $rid,
+            'administration_id' => $adminId ?: null,
             'is_active' => true,
             'is_standing' => (bool) $this->is_standing,
             'sort_order' => (int) $this->sort_order,
@@ -64,6 +126,7 @@ class RegionalNoticeManager extends Component
             RegionalNotice::query()->create($payload);
         }
         $this->resetForm();
+        $this->resetPage();
         session()->flash('status', __('Aviso guardado.'));
     }
 
@@ -79,6 +142,7 @@ class RegionalNoticeManager extends Component
         $this->valid_until = $n->valid_until->toDateString();
         $this->is_standing = (bool) $n->is_standing;
         $this->sort_order = (int) $n->sort_order;
+        $this->administration_id = $n->administration_id;
     }
 
     public function resetForm(): void
@@ -91,21 +155,49 @@ class RegionalNoticeManager extends Component
         $this->valid_until = now()->addDays(30)->toDateString();
         $this->is_standing = false;
         $this->sort_order = 100;
+        $this->administration_id = null;
     }
 
     public function render(OrganizationalContextService $context)
     {
         $rid = $context->activeRegionalId();
+        $today = now()->toDateString();
+        $query = RegionalNotice::query()->where('regional_id', $rid ?: 0);
+
+        if ($this->search !== '') {
+            $term = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $this->search).'%';
+            $query->where(function ($q) use ($term) {
+                $q->where('title', 'like', $term)->orWhere('body', 'like', $term);
+            });
+        }
+        if (in_array($this->categoryFilter, ['geral', 'bras', 'circular'], true)) {
+            $query->where('category', $this->categoryFilter);
+        }
+        if ($this->kindFilter === 'standing') {
+            $query->where('is_standing', true);
+        } elseif ($this->kindFilter === 'dated') {
+            $query->where('is_standing', false);
+        }
+        if ($this->periodFilter === 'active') {
+            $query->where(function ($q) use ($today) {
+                $q->where('is_standing', true)
+                    ->orWhere(function ($q2) use ($today) {
+                        $q2->whereDate('valid_from', '<=', $today)->whereDate('valid_until', '>=', $today);
+                    });
+            });
+        } elseif ($this->periodFilter === 'upcoming') {
+            $query->where('is_standing', false)->whereDate('valid_from', '>', $today);
+        } elseif ($this->periodFilter === 'past') {
+            $query->where('is_standing', false)->whereDate('valid_until', '<', $today);
+        }
 
         return view('livewire.secretaria.regional-notice-manager', [
-            'notices' => $rid
-                ? RegionalNotice::query()
-                    ->where('regional_id', $rid)
-                    ->orderByDesc('is_standing')
-                    ->orderBy('sort_order')
-                    ->orderByDesc('valid_from')
-                    ->get()
-                : collect(),
+            'activeRegionalId' => $rid,
+            'notices' => $query
+                ->orderByDesc('is_standing')
+                ->orderBy('sort_order')
+                ->orderByDesc('valid_from')
+                ->paginate($this->paginatePerPage()),
         ]);
     }
 }

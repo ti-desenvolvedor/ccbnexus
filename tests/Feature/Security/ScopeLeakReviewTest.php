@@ -6,11 +6,16 @@ use App\Livewire\Access\AccessRequestList;
 use App\Livewire\Secretaria\MarkingsReportPage;
 use App\Livewire\Secretaria\MinistryServantsPage;
 use App\Livewire\Secretaria\RegionalNoticeManager;
+use App\Livewire\Secretaria\ScheduleChangeManager;
+use App\Livewire\Secretaria\SpecialCollectionManager;
 use App\Models\AccessRequest;
 use App\Models\Event;
 use App\Models\Regional;
+use App\Models\RegionalScheduleChange;
+use App\Models\RegionalSpecialCollection;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -109,6 +114,48 @@ class ScopeLeakReviewTest extends TestCase
 
         $this->assertFalse($user->can('view', $event));
         $this->assertFalse($user->can('update', $event));
+    }
+
+    public function test_editor_cannot_edit_collection_or_change_from_another_regional(): void
+    {
+        $home = $this->regional('Casa');
+        $other = $this->regional('Outra');
+        $editor = $this->user($home, ['visualizar_relatorios', 'editar_evento']);
+        $collection = RegionalSpecialCollection::query()->create([
+            'regional_id' => $other->id,
+            'mode' => 'programada',
+            'title' => 'Coleta alheia',
+            'body' => 'Texto',
+            'valid_from' => now()->toDateString(),
+            'valid_until' => now()->addDays(7)->toDateString(),
+            'is_active' => true,
+        ]);
+        $change = RegionalScheduleChange::query()->create([
+            'regional_id' => $other->id,
+            'change_type' => 'cancelamento',
+            'title' => 'Cancelamento alheio',
+            'body' => 'Texto',
+            'valid_from' => now()->toDateString(),
+            'valid_until' => now()->addDays(7)->toDateString(),
+            'is_active' => true,
+        ]);
+
+        session(['nexus.active_regional_id' => $home->id]);
+        $this->actingAs($editor);
+
+        try {
+            Livewire::test(SpecialCollectionManager::class)->call('edit', $collection->id);
+            $this->fail('Esperava ModelNotFoundException ao editar coleta de outra regional.');
+        } catch (ModelNotFoundException $e) {
+            $this->assertSame(RegionalSpecialCollection::class, $e->getModel());
+        }
+
+        try {
+            Livewire::test(ScheduleChangeManager::class)->call('edit', $change->id);
+            $this->fail('Esperava ModelNotFoundException ao editar alteração de outra regional.');
+        } catch (ModelNotFoundException $e) {
+            $this->assertSame(RegionalScheduleChange::class, $e->getModel());
+        }
     }
 
     /**

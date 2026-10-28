@@ -5,6 +5,9 @@ namespace App\Livewire\Secretaria;
 use App\Models\BaptismListReport;
 use App\Models\BaptismListReportItem;
 use App\Models\Regional;
+use App\Models\RegionalNotice;
+use App\Models\RegionalScheduleChange;
+use App\Models\RegionalSpecialCollection;
 use App\Models\User;
 use App\Services\BaptismListReportBuilder;
 use App\Services\BaptismListReportConfirmation;
@@ -344,6 +347,10 @@ class BaptismListReportPage extends Component
             }
         }
 
+        $staleBulletinCount = ($report && $regionalId)
+            ? $this->staleBulletinSourceCount($report, (int) $regionalId)
+            : 0;
+
         return view('livewire.secretaria.baptism-list-report-page', [
             'report' => $report,
             'revisions' => $revisions,
@@ -360,6 +367,7 @@ class BaptismListReportPage extends Component
             'confirmationBlocked' => $visiblePending->isNotEmpty(),
             'displayBlocks' => $report ? $this->buildDisplayBlocks($grouped, $report) : [],
             'periodHint' => $periodHint,
+            'staleBulletinCount' => $staleBulletinCount,
             'regional' => $context->activeRegionalId()
                 ? Regional::query()->find($context->activeRegionalId())
                 : null,
@@ -367,8 +375,69 @@ class BaptismListReportPage extends Component
             'sectionTitles' => BaptismListReportBuilder::SECTION_TITLES,
             'longSections' => BaptismListReportBuilder::LONG_PERIOD_SECTIONS,
             'introListSections' => BaptismListReportBuilder::INTRO_LIST_MEETING_SECTIONS,
+            'textSections' => BaptismListReportBuilder::TEXT_SECTIONS,
             'regionalMeetingsKey' => BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY,
         ]);
+    }
+
+    /**
+     * Avisos/alterações/coletas do boletim que cabem no período da lista
+     * mas ainda não estão materializados nos itens do relatório.
+     */
+    protected function staleBulletinSourceCount(BaptismListReport $report, int $regionalId): int
+    {
+        $periodStart = Carbon::parse($report->period_start ?? $report->issue_date)->startOfDay();
+        $periodEnd = Carbon::parse($report->period_end ?? $periodStart)->startOfDay();
+
+        $noticeIds = RegionalNotice::query()
+            ->where('regional_id', $regionalId)
+            ->where('is_active', true)
+            ->where(function ($q) use ($periodStart, $periodEnd) {
+                $q->where('is_standing', true)
+                    ->orWhere(function ($q2) use ($periodStart, $periodEnd) {
+                        $q2->whereDate('valid_from', '<=', $periodEnd)
+                            ->whereDate('valid_until', '>=', $periodStart);
+                    });
+            })
+            ->pluck('id');
+
+        $changeIds = RegionalScheduleChange::query()
+            ->where('regional_id', $regionalId)
+            ->where('is_active', true)
+            ->whereDate('valid_from', '<=', $periodEnd)
+            ->whereDate('valid_until', '>=', $periodStart)
+            ->pluck('id');
+
+        $collectionIds = RegionalSpecialCollection::query()
+            ->where('regional_id', $regionalId)
+            ->where('is_active', true)
+            ->whereDate('valid_from', '<=', $periodEnd)
+            ->whereDate('valid_until', '>=', $periodStart)
+            ->pluck('id');
+
+        $inReport = $report->items
+            ->whereIn('source_type', ['notice', 'schedule_change', 'special_collection'])
+            ->groupBy('source_type')
+            ->map(fn (Collection $items) => $items->pluck('source_id')->filter()->map(fn ($id) => (int) $id)->all());
+
+        $missing = 0;
+        foreach ($noticeIds as $id) {
+            if (! in_array((int) $id, $inReport->get('notice', []), true)) {
+                $missing++;
+            }
+        }
+        foreach ($changeIds as $id) {
+            if (! in_array((int) $id, $inReport->get('schedule_change', []), true)) {
+                $missing++;
+            }
+        }
+        foreach ($collectionIds as $id) {
+            if (! in_array((int) $id, $inReport->get('special_collection', []), true)) {
+                $missing++;
+            }
+        }
+
+        return $missing;
     }
 
     /**
@@ -407,7 +476,8 @@ class BaptismListReportPage extends Component
                 continue;
             }
 
-            if (isset($grouped[$key]) || isset($this->sectionFilters[$key])) {
+            $alwaysShow = in_array($key, BaptismListReportBuilder::TEXT_SECTIONS, true);
+            if (isset($grouped[$key]) || isset($this->sectionFilters[$key]) || $alwaysShow) {
                 $items = $grouped[$key] ?? collect();
                 $blocks[] = [
                     'type' => 'section',

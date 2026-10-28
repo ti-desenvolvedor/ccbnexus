@@ -1,0 +1,21 @@
+---
+description: Quando ativar Task Master AI (backlog estruturado) no CCB Nexus
+alwaysApply: false
+---
+
+# Task Master — ativar só quando o projeto crescer
+
+O CCB Nexus já tem Gerente de projetos + fatias em `AGENTS.md`. **Não** inicializar Task Master por omissão.
+
+## Ativar quando
+
+- Backlog atravessa vários módulos com dependências difíceis de rastrear no chat
+- Várias pessoas/agentes precisam do mesmo board de tarefas versionado
+- PRDs longos precisam de `parse_prd` → tasks → subtasks
+
+## Como
+
+1. Copiar `.cursor/mcp.task-master.example.json` para a secção `mcpServers` de `.cursor/mcp.json` (ou mcp global).
+2. Preencher **uma** API key de provider em env local — nunca no git.
+3. Pedir: “Initialize task-master-ai into my project”.
+4. Manter o fluxo de papéis CCB Nexus (Backend → Frontend → SQL → Security → QA); Task Master organiza tarefas, não substitui o Gerente.

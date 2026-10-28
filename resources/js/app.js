@@ -10,10 +10,10 @@ function createNexusStore() {
         sidebarPeekTimer: null,
         sidebarListenersBound: false,
         theme: 'light', // light|dark
-        palette: 'blue', // blue|navy|green|green_dark|red|red_dark|orange|brown
+        palette: 'blue', // see config/nexus.php ui.palettes
         path: '/',
         menu: {
-            org: true,
+            org: false,
             ops: false,
             agenda: false,
             secretaria: false,
@@ -22,6 +22,12 @@ function createNexusStore() {
         },
         goChord: null,
         goChordTimer: null,
+        pinnedPages: [],
+        recentScreens: [],
+        jumpCommands: [],
+        _recentKey: 'nexus.recent_screens',
+        _recentMax: 8,
+        _shellListenersBound: false,
 
         boot(hints = null) {
             this.path = String(window?.location?.pathname || '/');
@@ -32,11 +38,21 @@ function createNexusStore() {
             const accountPalette = hints?.palette;
 
             this.theme = storedTheme || accountTheme || 'light';
-            this.palette = storedPalette || accountPalette || 'blue';
+            this.setPalette(storedPalette || accountPalette || 'blue');
             this.applySidebarDensity(hints?.sidebar === 'icons' ? 'icons' : 'expanded');
             this.sidebarHoverCapable = typeof window.matchMedia === 'function'
                 && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
             this.bindSidebarChrome();
+            this.bindShellChrome();
+
+            if (Array.isArray(hints?.pinnedPages)) {
+                this.pinnedPages = hints.pinnedPages;
+            }
+            if (Array.isArray(hints?.jumpCommands)) {
+                this.jumpCommands = hints.jumpCommands;
+            }
+            this.loadRecentScreens();
+            this.trackCurrentScreen();
 
             try {
                 const raw = localStorage.getItem('nexus.menu');
@@ -225,12 +241,19 @@ function createNexusStore() {
             const allowed = [
                 'blue',
                 'navy',
+                'teal',
                 'green',
                 'green_dark',
+                'pastel_mint',
+                'purple',
+                'pastel_lilac',
+                'rose',
+                'pastel_peach',
                 'red',
                 'red_dark',
                 'orange',
                 'brown',
+                'gray',
             ];
             this.palette = allowed.includes(palette) ? palette : 'blue';
             localStorage.setItem('nexus.palette', this.palette);
@@ -266,6 +289,76 @@ function createNexusStore() {
 
         applyPalette() {
             document.documentElement.dataset.palette = this.palette;
+        },
+
+        bindShellChrome() {
+            if (this._shellListenersBound || typeof window === 'undefined') {
+                return;
+            }
+            this._shellListenersBound = true;
+
+            window.addEventListener('nexus-pinned-updated', (e) => {
+                const pages = e?.detail?.pages;
+                if (Array.isArray(pages)) {
+                    this.pinnedPages = pages;
+                }
+            });
+        },
+
+        loadRecentScreens() {
+            try {
+                const raw = localStorage.getItem(this._recentKey);
+                const parsed = raw ? JSON.parse(raw) : [];
+                this.recentScreens = Array.isArray(parsed)
+                    ? parsed
+                        .filter((s) => s && typeof s.url === 'string' && typeof s.title === 'string')
+                        .slice(0, this._recentMax)
+                    : [];
+            } catch {
+                this.recentScreens = [];
+            }
+        },
+
+        pushRecentScreen({ title, url } = {}) {
+            const t = String(title ?? '').trim();
+            const u = String(url ?? '').trim();
+            if (!t || !u || !u.startsWith('/') || u.startsWith('//')) {
+                return;
+            }
+
+            const next = [{ title: t, url: u }, ...this.recentScreens.filter((s) => s.url !== u)].slice(
+                0,
+                this._recentMax,
+            );
+            this.recentScreens = next;
+            try {
+                localStorage.setItem(this._recentKey, JSON.stringify(next));
+            } catch {
+                // ignore private mode
+            }
+        },
+
+        trackCurrentScreen() {
+            try {
+                const el = document.getElementById('nexusCurrentScreen');
+                if (!el) {
+                    return;
+                }
+                this.pushRecentScreen({
+                    title: el.getAttribute('data-title'),
+                    url: el.getAttribute('data-url'),
+                });
+            } catch {
+                // ignore
+            }
+        },
+
+        formatGoKeys(keys) {
+            const k = String(keys ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (!k) {
+                return '';
+            }
+            return ['g', ...k.split('')].join(' ');
         },
     };
 }
@@ -688,7 +781,10 @@ function nexusHintsFromPathname(pathname) {
         agenda: p.startsWith('/agenda') || p.startsWith('/reports'),
         secretaria: p.startsWith('/secretaria'),
         catalog: p.startsWith('/agenda/public-catalog'),
-        facilitator: p.startsWith('/facilitator') || p.startsWith('/access') || p.startsWith('/agenda/approvals'),
+        facilitator: p.startsWith('/facilitator')
+            || p.startsWith('/access')
+            || p.startsWith('/agenda/approvals')
+            || p.startsWith('/infrastructure/room-reservations'),
     };
 }
 
@@ -701,6 +797,7 @@ function nexusSyncAfterNavigation() {
         const pathname = window.location?.pathname;
         store.setPath(pathname);
         store.closeSidebar();
+        store.trackCurrentScreen();
     } catch {
         // ignore
     }

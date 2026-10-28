@@ -80,3 +80,11 @@
         </div>
     </form>
 </x-ui.card>
+
+@if ($user)
+    <div class="mt-6">
+        <x-ui.card>
+            <livewire:users.scoped-access-assignment-manager :user="$user" :key="'scoped-'.$user->id" />
+        </x-ui.card>
+    </div>
+@endif

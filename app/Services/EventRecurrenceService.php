@@ -376,6 +376,7 @@ class EventRecurrenceService
         $occEnd = $occStart->copy()->addSeconds($durationSeconds);
         $base = $event->only([
             'regional_id',
+            'administration_id',
             'title',
             'description',
             'event_type_id',

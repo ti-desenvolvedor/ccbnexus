@@ -35,6 +35,8 @@ class EventForm extends Component
 
     public ?int $regional_id = null;
 
+    public ?int $administration_id = null;
+
     public string $title = '';
 
     public string $description = '';
@@ -150,6 +152,7 @@ class EventForm extends Component
             $this->authorize('update', $event);
             $event->load('publicPositions');
             $this->regional_id = $event->regional_id;
+            $this->administration_id = $event->administration_id;
             $this->title = $event->title;
             $this->description = (string) $event->description;
             $this->event_type_id = $event->event_type_id;
@@ -206,6 +209,22 @@ class EventForm extends Component
             $this->dress_code = null;
             $this->whatsapp_enabled = false;
             $this->whatsapp_notice_template_id = null;
+
+            $prefillStarts = request()->query('starts_at');
+            $prefillEnds = request()->query('ends_at');
+            if (is_string($prefillStarts) && $prefillStarts !== '') {
+                try {
+                    $starts = Carbon::parse($prefillStarts);
+                    $this->starts_at = $starts->format('Y-m-d\TH:i');
+                    if (is_string($prefillEnds) && $prefillEnds !== '') {
+                        $this->ends_at = Carbon::parse($prefillEnds)->format('Y-m-d\TH:i');
+                    } else {
+                        $this->ends_at = $starts->copy()->addHours(2)->format('Y-m-d\TH:i');
+                    }
+                } catch (\Throwable) {
+                    // keep defaults
+                }
+            }
         }
 
         $this->loadTypeTemplate($presets);
@@ -217,6 +236,7 @@ class EventForm extends Component
         $this->public_position_ids = [];
         $this->ministry_servant_id = '';
         $this->unmatchedAttendantLabel = '';
+        $this->administration_id = null;
         $this->reset('servant_name', 'servant_position_id', 'servant_phone');
     }
 
@@ -257,7 +277,12 @@ class EventForm extends Component
             if ($type) {
                 $this->include_on_baptism_list = $presets->defaultIncludeOnBaptismList($type);
                 $this->whatsapp_enabled = (bool) ($type->meta['default_whatsapp_enabled'] ?? false);
+                if (! $type->allowsAdministrationScope()) {
+                    $this->administration_id = null;
+                }
             }
+        } else {
+            $this->administration_id = null;
         }
 
         $this->loadTypeTemplate($presets);
@@ -371,6 +396,7 @@ class EventForm extends Component
         $draft = new Event([
             'title' => $this->title,
             'regional_id' => $this->regional_id,
+            'administration_id' => $this->administration_id,
             'location_id' => $this->location_id,
         ]);
         if ($starts = $this->formInstant($this->starts_at)) {
@@ -477,6 +503,7 @@ class EventForm extends Component
                 'title' => ['required', 'string', 'max:255'],
                 'description' => ['nullable', 'string', 'max:20000'],
                 'event_type_id' => ['nullable', 'exists:event_types,id'],
+                'administration_id' => ['nullable', 'exists:administrations,id'],
                 'starts_at' => ['required', 'date'],
                 'ends_at' => ['required', 'date', 'after:starts_at'],
                 'location_id' => ['nullable', 'exists:locations,id'],

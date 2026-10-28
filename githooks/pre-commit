@@ -1,0 +1,88 @@
+#!/bin/sh
+# CCB Nexus — gitleaks + Semgrep before every commit.
+# Install: pwsh -File scripts/install-dev-hooks.ps1
+set -e
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT" || exit 1
+
+TOOLS="$ROOT/.tools"
+GITLEAKS=""
+SEMGREP=""
+
+if command -v gitleaks >/dev/null 2>&1; then
+  GITLEAKS="gitleaks"
+elif [ -x "$TOOLS/gitleaks.exe" ]; then
+  GITLEAKS="$TOOLS/gitleaks.exe"
+elif [ -x "$TOOLS/gitleaks" ]; then
+  GITLEAKS="$TOOLS/gitleaks"
+fi
+
+# Resolve Semgrep: PATH, local Python Scripts (Windows), then Docker
+LOCALAPPDATA_WIN="${LOCALAPPDATA:-}"
+SEMGREP_WIN=""
+if [ -n "$LOCALAPPDATA_WIN" ]; then
+  # Git Bash: convert Windows path if cygpath exists
+  if command -v cygpath >/dev/null 2>&1; then
+    SEMGREP_WIN="$(cygpath -u "$LOCALAPPDATA_WIN")/Programs/Python/Python312/Scripts/semgrep.exe"
+  else
+    SEMGREP_WIN="$LOCALAPPDATA_WIN/Programs/Python/Python312/Scripts/semgrep.exe"
+  fi
+fi
+
+if command -v semgrep >/dev/null 2>&1; then
+  SEMGREP="semgrep"
+elif [ -n "$SEMGREP_WIN" ] && [ -x "$SEMGREP_WIN" ]; then
+  SEMGREP="$SEMGREP_WIN"
+elif [ -n "$SEMGREP_WIN" ] && [ -f "$SEMGREP_WIN" ]; then
+  SEMGREP="$SEMGREP_WIN"
+elif command -v docker >/dev/null 2>&1; then
+  SEMGREP="docker"
+fi
+
+fail=0
+
+echo "[pre-commit] gitleaks…"
+if [ -n "$GITLEAKS" ]; then
+  if ! "$GITLEAKS" protect --staged --redact --verbose; then
+    echo "[pre-commit] gitleaks found secrets — commit blocked." >&2
+    fail=1
+  fi
+elif command -v docker >/dev/null 2>&1; then
+  if ! MSYS_NO_PATHCONV=1 docker run --rm --network=none \
+      -v "$ROOT:/repo:ro" -w /repo \
+      ghcr.io/gitleaks/gitleaks:v8.30.1 \
+      protect --staged --redact --verbose; then
+    echo "[pre-commit] gitleaks found secrets — commit blocked." >&2
+    fail=1
+  fi
+else
+  echo "[pre-commit] gitleaks not found. Run: powershell -File scripts/install-dev-hooks.ps1" >&2
+  fail=1
+fi
+
+echo "[pre-commit] semgrep…"
+if [ "$SEMGREP" = "docker" ]; then
+  if ! MSYS_NO_PATHCONV=1 docker run --rm \
+      -v "$ROOT:/src" -w /src \
+      semgrep/semgrep:1.182.0 \
+      semgrep scan --config p/php --config p/secrets --error --quiet; then
+    echo "[pre-commit] semgrep findings — commit blocked." >&2
+    fail=1
+  fi
+elif [ -n "$SEMGREP" ]; then
+  if ! "$SEMGREP" scan --config p/php --config p/secrets --error --quiet; then
+    echo "[pre-commit] semgrep findings — commit blocked." >&2
+    fail=1
+  fi
+else
+  echo "[pre-commit] semgrep not found (install CLI or Docker). Run: powershell -File scripts/install-dev-hooks.ps1" >&2
+  fail=1
+fi
+
+if [ "$fail" -ne 0 ]; then
+  exit 1
+fi
+
+echo "[pre-commit] ok"
+exit 0

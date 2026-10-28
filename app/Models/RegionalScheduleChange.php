@@ -13,6 +13,7 @@ class RegionalScheduleChange extends Model
 
     protected $fillable = [
         'regional_id',
+        'administration_id',
         'change_type',
         'location_id',
         'title',

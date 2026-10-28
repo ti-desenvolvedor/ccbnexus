@@ -1,0 +1,57 @@
+---
+description: TALL stack (Laravel + Livewire + Alpine + Tailwind) — awesome-cursorrules adaptado ao CCB Nexus
+globs: "{app,resources,routes,database,tests,config}/**/*.{php,blade.php,js,css}"
+alwaysApply: false
+---
+
+# TALL Stack — CCB Nexus
+
+Base: [awesome-cursorrules Laravel TALL](https://github.com/PatrickJS/awesome-cursorrules). Ajustes ao domínio multi-regional e ao fluxo de papéis do projeto.
+
+## Princípios
+
+- PHP 8.1+ tipado; PSR-12; SOLID; DI via container Laravel.
+- Controllers/Livewire **orquestram**; regra de negócio em Services/UseCases (`10-laravel-architecture`).
+- Preferir helpers/features Laravel a reinventar (Eloquent, Queues, Cache Redis, Validation, Policies).
+
+## Laravel
+
+- Eloquent + eager loading; raw SQL só com justificativa e revisão SQL performance.
+- Migrations ordenadas; seeders RBAC sem elevar permissões acidentalmente.
+- Jobs/queues para trabalho longo; scheduler idempotente.
+- Authz sempre **permissão + escopo + estado** (Policy/Gate); contexto ativo antes de ações sensíveis.
+- Vite (não Mix) para assets; Tailwind via build em `public/build`.
+
+## Livewire 3
+
+- Componentes pequenos e reutilizáveis; lifecycle (`mount`, `updated*`) sem queries pesadas.
+- Validação Livewire/FormRequest; regras complexas no Service.
+- Evitar re-renders desnecessários; `wire:loading` / `wire:target` para feedback.
+- Queries e mutações sensíveis **fora** do componente; auditoria em aprovar/cancelar/moderar.
+
+## Alpine.js
+
+- Só interações locais (toggle, modal, clipboard); estado de domínio fica no Livewire.
+- Diretivas declarativas (`x-data`, `x-on`, `x-show`); lógica mínima inline.
+
+## Tailwind
+
+- Utilities existentes no CSS compilado; classes novas exigem `npm run build`.
+- Seguir padrões UX do projeto (`20-livewire-ux`): `x-nexus.searchable-select`, empty states, cascata de escopo.
+- Mobile-first; touch targets ≥ 44px.
+
+## Segurança (stack)
+
+- Validar input; CSRF nos forms; prepared statements / Eloquent.
+- Nunca commitar `.env` real; segredos só em env/CI.
+- Evitar vazamento entre regionais em listagens e selects.
+
+## Testes
+
+- Feature tests de aceite + não-vazamento de escopo; PHPUnit (não inventar Dusk sem pedido).
+- Após mudanças de Policy/escopo: regressão de authz.
+
+## Fora desta regra
+
+- Luvi UI e Mix da regra original **não** se aplicam.
+- Pedidos amplos: Gerente de projetos primeiro (sem código).
