@@ -222,10 +222,11 @@ class AgendaSeriesSummary
 
     protected function displayTitle(string $title): string
     {
-        $stripped = preg_replace('/\s*\([^)]*\)\s*$/u', '', trim($title));
-        $stripped = is_string($stripped) ? trim($stripped) : trim($title);
+        $clean = AgendaDisplayTitle::from($title);
+        $stripped = preg_replace('/\s*\([^)]*\)\s*$/u', '', $clean);
+        $stripped = is_string($stripped) ? trim($stripped) : $clean;
 
-        return $stripped !== '' ? $stripped : trim($title);
+        return $stripped !== '' ? $stripped : $clean;
     }
 
     protected function eventKey(string $title): string

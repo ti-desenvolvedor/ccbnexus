@@ -13,8 +13,10 @@ O seletor de vista não cria rotas novas. O estado fica na query da página para
 
 | Parâmetro | Valores | Omissão |
 |-----------|---------|---------|
-| `view` | `week`, `list`, `month`, `agenda` | `month` |
-| `list` | `occurrences`, `series` | `occurrences` (só vale com `view=list`) |
+| `view` | `week`, `list`, `month`, `agenda`, `year` | `month` |
+| `list` | `occurrences`, `series` | `occurrences` (só vale com `view=list`; em `year` força ocorrências) |
+| `span` | `7` (semana), `15` (quinzena) | `7` (só com `view=week`) |
+| `ychart` | `calendario`, `board`, `table`, `gantt` (conflitos), `cronograma`, `planejamento` | `board` (só com `view=year`) |
 | `cursor` | `YYYY-MM-DD` | hoje |
 
 Filtros de pesquisa, tipo e canal mantêm-se ao mudar de vista e ao andar no tempo. São os mesmos campos do CAL-01 e os mesmos que o PDF recebe.
@@ -24,26 +26,40 @@ Filtros de pesquisa, tipo e canal mantêm-se ao mudar de vista e ao andar no tem
 Ordem vertical, de cima para baixo:
 
 1. **Contexto da leitura** — uma linha: «Contexto: {nome da regional}». Se `regionalId` é nulo: faixa âmbar «Selecione uma regional no topo para gerar o PDF. Esta tela mostra todas as regionais a que tem acesso.» Se `includesDrafts`: texto curto «Inclui rascunhos» ao lado do contexto.
-2. **Vistas** — `role="tablist"`, quatro separadores com texto (não só ícone), `aria-selected`, alvo mínimo 44px: **Calendário**, **Lista**, **Mensal**, **Agenda**.
-3. **Submodo da lista** — só em Lista: dois botões **Ocorrências** e **Séries**. Séries é a tabela operacional atual (`mode=series`). Ocorrências é a cronologia do mês (`mode=occurrences`, `window=month`).
-4. **Tempo** — «Anterior», «Hoje», «Seguinte» e o rótulo no centro. Calendário: semana («12–18 out 2026»), semana ISO de segunda a domingo. Mensal, Agenda e Lista em Ocorrências: «outubro 2026». Em Séries, em qualquer vista, o bloco de tempo **não aparece** (a janela é ignorada pelo contrato).
+2. **Vistas** — `role="tablist"`, cinco separadores com texto (não só ícone), `aria-selected`, alvo mínimo 44px: **Calendário**, **Lista**, **Mensal**, **Agenda**, **Anual**.
+3. **Submodo da lista** — só fora de Anual: dois botões **Ocorrências** e **Séries**. Séries é a tabela operacional atual (`mode=series`). Ocorrências é a cronologia do mês (`mode=occurrences`, `window=month`). Em Anual o submodo some e fica sempre `occurrences`.
+4. **Tempo** — «Anterior», «Hoje», «Seguinte» e o rótulo no centro. Calendário: semana («12–18 out 2026»), semana ISO de segunda a domingo. Mensal, Agenda e Lista em Ocorrências: «outubro 2026». Anual: «2026» e navega por ano civil. Em Séries, em qualquer vista, o bloco de tempo **não aparece** (a janela é ignorada pelo contrato).
 5. **Filtros** — pesquisa; tipo, situação e canal em `x-nexus.searchable-select` (mostra as primeiras opções e filtra ao digitar). Empilham em coluna até `lg`.
-6. **PDF** — botão secundário «Gerar PDF», só em Mensal e Agenda. Nas outras vistas não fica desativado à mostra: simplesmente não está lá.
+6. **PDF** — botão secundário «Gerar PDF», só em Mensal e Agenda. Nas outras vistas (incl. Anual) não fica desativado à mostra: simplesmente não está lá.
 7. **Corpo** da vista activa.
 
 Mapeamento vista → critério (quem implementa não inventa outro):
 
 | Vista | `mode` | `window` |
 |-------|--------|----------|
-| Calendário | `occurrences` | `week` |
+| Calendário | `occurrences` | `week` (7 dias) ou `days15` (15 dias, `span=15`) |
 | Lista / Ocorrências | `occurrences` | `month` |
 | Lista / Séries | `series` | (nenhuma) |
 | Mensal | `occurrences` | `month` |
 | Agenda | `occurrences` | `month` |
+| Anual | `occurrences` | `year` |
 
-### Calendário (semana)
+### Anual (Calendário / Quadros / Tabela / Gantt / Cronograma / Planejamento)
 
-Grelha hora × dia, 07:00–21:00, coluna da hora sticky, igual à leitura do calendário de salas. Não é grelha de reserva: célula vazia fica vazia, sem botão «Livre». O evento é um bloco com hora e título, a atravessar as horas que ocupa. Cores só de estado: publicado sem badge extra; pendente em âmbar «Pendente»; rascunho em cinza «Rascunho». Mais do que cabe na célula: o título trunca. Clique com `update` abre a edição; ocorrência abre o pai (o formulário já redirecciona). Sem `update`, o bloco não é link.
+Dentro de **Anual**, alternador **Calendário** / **Quadros** / **Tabela** / **Gantt** / **Cronograma** / **Planejamento**. Sem a palavra “Trello” na UI.
+
+- **Calendário:** mural dos 12 meses com densidade por dia; clique abre a vista mensal.
+- **Quadros:** doze colunas (meses), cartões = ocorrências.
+- **Tabela:** planilha do ano (data, hora, título, tipo, local, situação).
+- **Gantt:** conflitos de **horário** (sobreposição entre quaisquer eventos); cartões do par + timeline por dia.
+- **Cronograma:** timeline com cartões por série.
+- **Planejamento:** Gantt gráfico de planejamento (barras coloridas por estado no eixo do ano).
+
+Sem PDF nesta vista. Feriados não entram.
+
+### Calendário (semana / 15 dias)
+
+Grelha hora × dia em **largura total**, 07:00–21:00, coluna da hora sticky. Alternador **Semana** / **15 dias** (`span=7|15`). Em 15 dias a janela começa no `cursor` (dia) e avança 15; Anterior/Seguinte saltam 15 dias. Em semana mantém segunda–domingo. Célula vazia clicável cria evento (com `create`). Cores só de estado. Clique com `update` abre edição rápida.
 
 ### Lista
 

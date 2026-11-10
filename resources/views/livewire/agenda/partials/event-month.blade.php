@@ -48,7 +48,7 @@
                                     @endif
                                 @endforeach
                                 @if ($day['more'] > 0)
-                                    <button type="button" wire:click="setView('agenda')" class="mt-1 flex w-full items-center justify-center rounded-md bg-primary-50 px-1 py-1 text-xs font-semibold text-primary-800 hover:bg-primary-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:bg-primary-950 dark:text-primary-100">+{{ $day['more'] }}</button>
+                                    <button type="button" wire:click="openDay('{{ $day['date'] }}')" class="mt-1 flex min-h-11 w-full items-center justify-center rounded-md bg-primary-50 px-1 py-1 text-xs font-semibold text-primary-800 hover:bg-primary-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:bg-primary-950 dark:text-primary-100">+{{ $day['more'] }}</button>
                                 @endif
                             </td>
                         @endforeach

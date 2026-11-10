@@ -42,11 +42,13 @@ Fuso: `config('app.timezone')`.
 | `window` | Início inclusivo | Fim exclusivo |
 |----------|------------------|---------------|
 | `week` | segunda 00:00 (`startOfWeek()`, igual a `RoomCalendar`) | segunda seguinte 00:00 |
+| `days15` | `cursor` 00:00 | +15 dias 00:00 |
 | `month` | dia 1 00:00 | dia 1 do mês seguinte 00:00 |
+| `year` (CAL-YEAR) | 1 jan 00:00 | 1 jan do ano seguinte 00:00 |
 
 Cruzamento (igual às reservas): `starts_at < fim` e `ends_at > início`. `ends_at` nulo trata-se como `starts_at`.
 
-Intervalo máximo: 62 dias. Fora disso a query rejeita o critério. PDF só aceita `window = month` e `mode = occurrences`. Ano tipo Excel continua fora (AGD-01).
+Intervalo máximo: 62 dias para `week`/`month`; 366 dias para `year`. Fora disso a query rejeita o critério. PDF só aceita `window = month` e `mode = occurrences`. O mural anual (`view=year`) usa o mesmo tecto de 500 ocorrências com `truncated`. Ano tipo Excel (export AGD-01) continua fora deste contrato.
 
 ## Estado efetivo
 

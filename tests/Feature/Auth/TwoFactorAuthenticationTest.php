@@ -131,6 +131,32 @@ class TwoFactorAuthenticationTest extends TestCase
             ->assertDontSee($user->fresh()->two_factor_recovery_codes[0]);
     }
 
+    public function test_profile_http_enrollment_shows_qr_and_confirms(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $this->post(route('profile.two-factor.begin'))
+            ->assertRedirect(route('profile').'#two-factor');
+
+        $this->assertNotEmpty($user->fresh()->two_factor_secret);
+        $this->assertFalse($user->fresh()->hasTwoFactorEnabled());
+
+        $this->get(route('profile'))
+            ->assertOk()
+            ->assertSee('<svg', false);
+
+        $this->post(route('profile.two-factor.confirm'), ['code' => '000000'])
+            ->assertRedirect(route('profile').'#two-factor')
+            ->assertSessionHasErrors('code');
+
+        $this->post(route('profile.two-factor.confirm'), ['code' => $this->otp($user->fresh())])
+            ->assertRedirect(route('profile').'#two-factor')
+            ->assertSessionHas('two_factor_recovery_codes');
+
+        $this->assertTrue($user->fresh()->hasTwoFactorEnabled());
+    }
+
     public function test_sensitive_accounts_are_forced_to_enroll(): void
     {
         config(['nexus.two_factor.enforce' => true]);

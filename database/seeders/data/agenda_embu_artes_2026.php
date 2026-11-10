@@ -949,7 +949,7 @@ return [
     ],
     [
         'excel_key' => 'reuniao-bras-capital',
-        'title' => 'Reunião Brás (capital) — só WhatsApp',
+        'title' => 'Reunião Brás (capital)',
         'type' => 'reuniao',
         'location_key' => 'bras',
         'time' => '19:30',

@@ -133,9 +133,11 @@ return [
 
     'ui' => [
         'themes' => ['light', 'dark'],
+        // Arco-íris (vermelho→anil→violeta) + variantes (navy, pastéis, marrom, cinza).
         'palettes' => [
             'blue',
             'navy',
+            'indigo',
             'teal',
             'green',
             'green_dark',
@@ -147,26 +149,33 @@ return [
             'red',
             'red_dark',
             'orange',
+            'yellow',
             'brown',
             'gray',
+            'black',
         ],
         // Labels PT + swatch (cor do botão no menu). brown = marrom real; gray = o antigo “marrom” cinza.
         'palette_meta' => [
             'blue' => ['label' => 'Azul', 'swatch' => '#2563eb'],
             'navy' => ['label' => 'Azul marinho', 'swatch' => '#1a3070'],
+            'indigo' => ['label' => 'Anil', 'swatch' => '#4f46e5'],
             'teal' => ['label' => 'Teal', 'swatch' => '#0f766e'],
             'green' => ['label' => 'Verde', 'swatch' => '#15803d'],
             'green_dark' => ['label' => 'Verde escuro', 'swatch' => '#047857'],
+            // Pastéis = fills claros (swatch = cor do CTA); satélites saturados ficam em teal/purple/orange.
             'pastel_mint' => ['label' => 'Menta pastel', 'swatch' => '#5eead4'],
             'purple' => ['label' => 'Roxo', 'swatch' => '#7c3aed'],
-            'pastel_lilac' => ['label' => 'Lilás pastel', 'swatch' => '#c4b5fd'],
-            'rose' => ['label' => 'Rosa', 'swatch' => '#e11d48'],
+            'pastel_lilac' => ['label' => 'Lilás pastel', 'swatch' => '#c084fc'],
+            'rose' => ['label' => 'Rosa', 'swatch' => '#db2777'],
             'pastel_peach' => ['label' => 'Pêssego pastel', 'swatch' => '#fdba74'],
             'red' => ['label' => 'Vermelho', 'swatch' => '#dc2626'],
             'red_dark' => ['label' => 'Vermelho escuro', 'swatch' => '#721424'],
             'orange' => ['label' => 'Laranja', 'swatch' => '#c2410c'],
+            // Amarelo vivo (#eab308); CTAs usam fill amarelo + texto escuro (não dourado/marrom).
+            'yellow' => ['label' => 'Amarelo', 'swatch' => '#eab308'],
             'brown' => ['label' => 'Marrom', 'swatch' => '#794824'],
             'gray' => ['label' => 'Cinza', 'swatch' => '#475569'],
+            'black' => ['label' => 'Preto', 'swatch' => '#0f172a'],
         ],
         'default_theme' => 'light',
         'default_palette' => 'blue',

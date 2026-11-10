@@ -15,7 +15,7 @@
         'primary' => 'bg-primary-600 text-white hover:bg-primary-700',
         'secondary' => 'border border-slate-200 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-900',
         'ghost' => 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-900',
-        'danger' => 'bg-rose-600 text-white hover:bg-rose-700',
+        'danger' => 'bg-red-600 text-white hover:bg-red-700',
     ];
 
     $class = $base.' '.$sizes[$size].' '.$variants[$variant];

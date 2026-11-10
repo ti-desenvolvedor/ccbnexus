@@ -104,7 +104,7 @@ class AgendaWeekLayout
                     $cells[$startKey]['starts'][] = [
                         'eventId' => (int) $event->id,
                         'editId' => $event->agendaEditId(),
-                        'title' => (string) $event->title,
+                        'title' => AgendaDisplayTitle::from((string) $event->title),
                         'time' => $eventStart->format('H:i'),
                         'status' => $this->statusLabel($event),
                     ];

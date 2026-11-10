@@ -13,7 +13,13 @@ final class AgendaReadCriteria
 
     public const WINDOW_WEEK = 'week';
 
+    /** 15 dias a partir do cursor (vista Calendário). */
+    public const WINDOW_DAYS15 = 'days15';
+
     public const WINDOW_MONTH = 'month';
+
+    /** Ano civil (CAL-YEAR-01). Excede MAX_RANGE_DAYS de week/month. */
+    public const WINDOW_YEAR = 'year';
 
     public const CHANNELS = ['bulletin', 'whatsapp', 'bulletin_only', 'whatsapp_only'];
 

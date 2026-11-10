@@ -18,6 +18,9 @@ class AgendaReadQuery
 
     public const MAX_RANGE_DAYS = 62;
 
+    /** Ano civil (inclui bissexto + folga de fuso no cruzamento half-open). */
+    public const MAX_YEAR_RANGE_DAYS = 366;
+
     public function __construct(
         protected OrganizationalContextService $context,
         protected ScopedAccessService $scopedAccess,
@@ -105,12 +108,22 @@ class AgendaReadQuery
         if ($criteria->window === AgendaReadCriteria::WINDOW_WEEK) {
             $start = $cursor->copy()->startOfWeek();
             $end = $start->copy()->addWeek();
+        } elseif ($criteria->window === AgendaReadCriteria::WINDOW_DAYS15) {
+            $start = $cursor->copy()->startOfDay();
+            $end = $start->copy()->addDays(15);
+        } elseif ($criteria->window === AgendaReadCriteria::WINDOW_YEAR) {
+            $start = $cursor->copy()->startOfYear();
+            $end = $start->copy()->addYear();
         } else {
             $start = $cursor->copy()->startOfMonth();
             $end = $start->copy()->addMonth();
         }
 
-        if ($start->diffInDays($end) > self::MAX_RANGE_DAYS) {
+        $maxDays = $criteria->window === AgendaReadCriteria::WINDOW_YEAR
+            ? self::MAX_YEAR_RANGE_DAYS
+            : self::MAX_RANGE_DAYS;
+
+        if ($start->diffInDays($end) > $maxDays) {
             throw InvalidAgendaReadCriteria::period();
         }
 
@@ -135,7 +148,12 @@ class AgendaReadQuery
             return;
         }
 
-        if (! in_array($criteria->window, [AgendaReadCriteria::WINDOW_WEEK, AgendaReadCriteria::WINDOW_MONTH], true)) {
+        if (! in_array($criteria->window, [
+            AgendaReadCriteria::WINDOW_WEEK,
+            AgendaReadCriteria::WINDOW_DAYS15,
+            AgendaReadCriteria::WINDOW_MONTH,
+            AgendaReadCriteria::WINDOW_YEAR,
+        ], true)) {
             throw InvalidAgendaReadCriteria::period();
         }
 

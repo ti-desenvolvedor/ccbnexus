@@ -23,13 +23,13 @@
 
     <div class="flex flex-col gap-3">
         <div role="tablist" aria-label="Vistas da agenda" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            @foreach (['week' => 'Calendário', 'list' => 'Lista', 'month' => 'Mensal', 'agenda' => 'Agenda'] as $key => $label)
+            @foreach (['week' => 'Semana', 'list' => 'Lista', 'month' => 'Mensal', 'year' => 'Anual'] as $key => $label)
                 <button
                     type="button"
                     role="tab"
                     wire:click="setView('{{ $key }}')"
-                    aria-selected="{{ $view === $key ? 'true' : 'false' }}"
-                    class="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 {{ $view === $key ? 'bg-primary-600 text-white' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100' }}"
+                    aria-selected="{{ $view === $key || ($key === 'month' && $view === 'agenda') ? 'true' : 'false' }}"
+                    class="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 {{ ($view === $key || ($key === 'month' && $view === 'agenda')) ? 'bg-primary-600 text-white' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100' }}"
                 >{{ $label }}</button>
             @endforeach
         </div>
@@ -57,6 +57,22 @@
     @if ($showPeriod)
         <div class="space-y-2">
             <p class="text-center text-base font-semibold text-slate-900 first-letter:uppercase dark:text-slate-100">{{ $periodLabel }}</p>
+            @if ($view === 'week')
+                <div class="flex justify-center">
+                    <div class="inline-flex gap-2" role="group" aria-label="Período do calendário">
+                        <button
+                            type="button"
+                            wire:click="setCalSpan(7)"
+                            class="inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 {{ (int) $calSpan === 7 ? 'bg-primary-600 text-white' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100' }}"
+                        >Semana</button>
+                        <button
+                            type="button"
+                            wire:click="setCalSpan(15)"
+                            class="inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 {{ (int) $calSpan === 15 ? 'bg-primary-600 text-white' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100' }}"
+                        >15 dias</button>
+                    </div>
+                </div>
+            @endif
             <div class="grid grid-cols-3 gap-2">
                 <button type="button" wire:click="previousPeriod" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-2 text-sm font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">Anterior</button>
                 <button type="button" wire:click="goToday" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-2 text-sm font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">Hoje</button>
@@ -70,13 +86,15 @@
             <label for="event-search" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Buscar eventos</label>
             <input id="event-search" type="search" wire:model.live.debounce.300ms="search" class="mt-1 min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base dark:border-slate-800 dark:bg-slate-950" />
         </div>
-        <div>
-            <span id="event-list-mode-label" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Mostrar</span>
-            <div class="mt-1 flex gap-2" role="group" aria-labelledby="event-list-mode-label">
-                <button type="button" wire:click="setListMode('occurrences')" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 sm:flex-none {{ $listMode === 'occurrences' ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950' }}">Ocorrências</button>
-                <button type="button" wire:click="setListMode('series')" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 sm:flex-none {{ $listMode === 'series' ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950' }}">Séries</button>
+        @if (! ($hideSeriesToggle ?? false))
+            <div>
+                <span id="event-list-mode-label" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Mostrar</span>
+                <div class="mt-1 flex gap-2" role="group" aria-labelledby="event-list-mode-label">
+                    <button type="button" wire:click="setListMode('occurrences')" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 sm:flex-none {{ $listMode === 'occurrences' ? 'bg-primary-600 text-white' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100' }}">Ocorrências</button>
+                    <button type="button" wire:click="setListMode('series')" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 sm:flex-none {{ $listMode === 'series' ? 'bg-primary-600 text-white' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100' }}">Séries</button>
+                </div>
             </div>
-        </div>
+        @endif
         <div class="w-full sm:w-64">
             <label class="text-xs font-semibold text-slate-700 dark:text-slate-200">Tipo</label>
             <div class="mt-1">
@@ -164,17 +182,24 @@
         </section>
     @endif
 
-    <div wire:loading.class="opacity-50" class="space-y-4">
+    <div wire:loading.class="opacity-50" @class(['space-y-4', 'w-full min-w-0' => in_array($view, ['week', 'month', 'year'], true)])>
         @if ($listMode === 'series')
             @include('livewire.agenda.partials.event-series')
-        @elseif ($view === 'week')
-            @include('livewire.agenda.partials.event-week')
-        @elseif ($view === 'month')
-            @include('livewire.agenda.partials.event-month')
-        @elseif ($view === 'agenda')
-            @include('livewire.agenda.partials.event-agenda')
         @else
-            @include('livewire.agenda.partials.event-occurrences')
+            @if ($showDisplayModes ?? false)
+                @include('livewire.agenda.partials.event-display-modes')
+            @endif
+            @if ($view === 'week')
+                @include('livewire.agenda.partials.event-week')
+            @elseif ($view === 'agenda')
+                @include('livewire.agenda.partials.event-agenda')
+            @elseif ($showMonthGrid ?? false)
+                @include('livewire.agenda.partials.event-month')
+            @elseif ($showChartPartial ?? false)
+                @include('livewire.agenda.partials.event-year')
+            @else
+                @include('livewire.agenda.partials.event-occurrences')
+            @endif
         @endif
     </div>
 </div>

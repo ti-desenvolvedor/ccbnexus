@@ -54,10 +54,15 @@ class AgendaViewsTest extends TestCase
             ->test(EventList::class)
             ->set('search', 'Ocorrencia')
             ->set('cursor', '2026-10-20')
-            ->assertSee('Calendário')
+            ->assertSee('Semana')
             ->assertSee('Lista')
             ->assertSee('Mensal')
+            ->assertSee('Anual')
+            ->assertSee('Calendário')
             ->assertSee('Agenda')
+            ->assertSee('Quadros')
+            ->assertSee('Conflitos')
+            ->assertDontSee('Tabela')
             ->assertSee('Gerar PDF')
             ->assertSeeHtml('table-fixed')
             ->assertDontSee('Cancelado')
@@ -80,7 +85,7 @@ class AgendaViewsTest extends TestCase
             ->assertSeeHtml('layout=agenda');
 
         $html = $component->html();
-        $this->assertStringContainsString('/agenda/events/'.$parent->id.'/edit', $html);
+        $this->assertStringContainsString('openQuickEdit('.$parent->id.')', $html);
     }
 
     public function test_pdf_button_stays_disabled_without_one_regional(): void
@@ -198,5 +203,252 @@ class AgendaViewsTest extends TestCase
             ->assertSee('Anterior');
 
         $this->assertSame('agenda', $component->get('view'));
+    }
+
+    public function test_year_mural_navigates_by_year_and_opens_month(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $regional = Regional::query()->create([
+            'name' => 'Regional A',
+            'slug' => 'regional-a',
+            'is_active' => true,
+        ]);
+        $other = Regional::query()->create([
+            'name' => 'Regional B',
+            'slug' => 'regional-b',
+            'is_active' => true,
+        ]);
+        $user = User::factory()->create([
+            'regional_id' => $regional->id,
+            'is_super_admin' => true,
+        ]);
+        Event::query()->create([
+            'regional_id' => $regional->id,
+            'title' => 'Evento de junho',
+            'starts_at' => '2026-06-15 19:00:00',
+            'ends_at' => '2026-06-15 21:00:00',
+            'status' => 'published',
+            'is_occurrence' => false,
+            'created_by' => $user->id,
+        ]);
+        Event::query()->create([
+            'regional_id' => $other->id,
+            'title' => 'Evento de outra regional nao',
+            'starts_at' => '2026-06-15 19:00:00',
+            'ends_at' => '2026-06-15 21:00:00',
+            'status' => 'published',
+            'is_occurrence' => false,
+            'created_by' => $user->id,
+        ]);
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)
+            ->test(EventList::class)
+            ->set('cursor', '2026-06-15')
+            ->call('setView', 'year')
+            ->assertSet('view', 'year')
+            ->assertSet('listMode', 'occurrences')
+            ->assertDontSee('Gerar PDF')
+            ->assertDontSeeHtml('>Séries</button>')
+            ->assertSee('2026')
+            ->assertSee('Calendário')
+            ->assertSee('Agenda')
+            ->assertSee('Quadros')
+            ->assertSee('Conflitos')
+            ->assertSee('Cronograma')
+            ->assertSee('Planejamento')
+            ->assertDontSee('Tabela')
+            ->assertDontSee('Avançado')
+            ->assertDontSee('Trello')
+            ->assertSee('Evento de junho')
+            ->assertDontSee('Evento de outra regional nao')
+            ->assertSeeHtml('aria-label="Calendário anual"')
+            ->call('setDisplayMode', 'board')
+            ->assertSet('yearChart', 'board')
+            ->assertSeeHtml('aria-label="Quadros anuais por mês"')
+            ->call('setDisplayMode', 'calendario')
+            ->assertSet('yearChart', 'calendario')
+            ->assertSeeHtml('aria-label="Calendário anual"')
+            ->assertSeeHtml('>1</span>')
+            ->assertSee('evento no ano')
+            ->assertSee('dia com agenda')
+            ->assertSeeHtml('aria-label="1 evento em 2026-06-15"')
+            ->call('openDay', '2026-06-15')
+            ->assertSet('view', 'agenda')
+            ->assertSet('cursor', '2026-06-15')
+            ->assertSee('Evento de junho')
+            ->call('setDisplayMode', 'calendario')
+            ->assertSet('view', 'month')
+            ->assertSee('Modo de vista')
+            ->call('setDisplayMode', 'table')
+            ->assertSet('view', 'list')
+            ->assertSee('Evento de junho')
+            ->call('setView', 'month')
+            ->call('setDisplayMode', 'gantt')
+            ->assertSet('view', 'month')
+            ->assertSet('yearChart', 'gantt')
+            ->assertSeeHtml('aria-label="Conflitos de horário no mesmo local"')
+            ->assertSee('Nenhum conflito neste ano')
+            ->call('setDisplayMode', 'cronograma')
+            ->assertSet('view', 'month')
+            ->assertSet('yearChart', 'cronograma')
+            ->assertSeeHtml('aria-label="Cronograma anual"')
+            ->assertSee('Evento de junho')
+            ->call('setDisplayMode', 'planejamento')
+            ->assertSet('view', 'month')
+            ->assertSet('yearChart', 'planejamento')
+            ->assertSeeHtml('aria-label="Planejamento anual em Gantt"')
+            ->assertSee('Evento de junho')
+            ->call('setDisplayMode', 'board')
+            ->assertSet('view', 'month')
+            ->assertSeeHtml('aria-label="Quadros anuais por mês"')
+            ->call('setView', 'year')
+            ->assertSet('view', 'year')
+            ->assertSet('yearChart', 'board')
+            ->call('nextPeriod')
+            ->assertSet('cursor', '2027-01-01')
+            ->assertSee('2027')
+            ->call('previousPeriod')
+            ->assertSet('cursor', '2026-01-01')
+            ->call('openMonth', '2026-06-01')
+            ->assertSet('view', 'month')
+            ->assertSet('cursor', '2026-06-01')
+            ->assertSee('Evento de junho')
+            ->assertDontSee('Evento de outra regional nao');
+    }
+
+    public function test_agenda_view_paginates_days_in_footer(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $regional = Regional::query()->create([
+            'name' => 'Regional A',
+            'slug' => 'regional-a',
+            'is_active' => true,
+        ]);
+        $user = User::factory()->create([
+            'regional_id' => $regional->id,
+            'is_super_admin' => true,
+        ]);
+        for ($day = 1; $day <= 10; $day++) {
+            Event::query()->create([
+                'regional_id' => $regional->id,
+                'title' => sprintf('Evento D%02d', $day),
+                'starts_at' => sprintf('2027-02-%02d 19:00:00', $day),
+                'ends_at' => sprintf('2027-02-%02d 21:00:00', $day),
+                'status' => 'published',
+                'created_by' => $user->id,
+            ]);
+        }
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)
+            ->test(EventList::class)
+            ->set('view', 'agenda')
+            ->set('cursor', '2027-02-01')
+            ->assertSee('fevereiro 2027')
+            ->assertSee('Dias 1–7 de 10 com eventos')
+            ->assertSee('página 1 de 2')
+            ->assertSee('Evento D01')
+            ->assertDontSee('Evento D08')
+            ->call('gotoAgendaPage', 2)
+            ->assertSee('Dias 8–10 de 10 com eventos')
+            ->assertSee('Evento D08')
+            ->assertDontSee('Evento D01');
+    }
+
+    public function test_calendar_can_switch_to_fifteen_day_span(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $regional = Regional::query()->create([
+            'name' => 'Regional A',
+            'slug' => 'regional-a',
+            'is_active' => true,
+        ]);
+        $user = User::factory()->create([
+            'regional_id' => $regional->id,
+            'is_super_admin' => true,
+        ]);
+        Event::query()->create([
+            'regional_id' => $regional->id,
+            'title' => 'No meio da quinzena',
+            'starts_at' => '2026-06-10 19:00:00',
+            'ends_at' => '2026-06-10 21:00:00',
+            'status' => 'published',
+            'created_by' => $user->id,
+        ]);
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)
+            ->test(EventList::class)
+            ->set('view', 'week')
+            ->set('cursor', '2026-06-01')
+            ->assertSee('Semana')
+            ->assertSee('15 dias')
+            ->call('setCalSpan', 15)
+            ->assertSet('calSpan', 15)
+            ->assertSee('No meio da quinzena')
+            ->assertSeeHtml('Calendário de eventos (15 dias)');
+    }
+
+    public function test_year_conflicts_only_same_location_or_room(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $regional = Regional::query()->create([
+            'name' => 'Regional A',
+            'slug' => 'regional-a',
+            'is_active' => true,
+        ]);
+        $user = User::factory()->create([
+            'regional_id' => $regional->id,
+            'is_super_admin' => true,
+        ]);
+        $casaA = \App\Models\Location::query()->create([
+            'regional_id' => $regional->id,
+            'name' => 'Casa A',
+        ]);
+        $casaB = \App\Models\Location::query()->create([
+            'regional_id' => $regional->id,
+            'name' => 'Casa B',
+        ]);
+        Event::query()->create([
+            'regional_id' => $regional->id,
+            'location_id' => $casaA->id,
+            'title' => 'Culto A1',
+            'starts_at' => '2026-06-15 19:00:00',
+            'ends_at' => '2026-06-15 21:00:00',
+            'status' => 'published',
+            'created_by' => $user->id,
+        ]);
+        Event::query()->create([
+            'regional_id' => $regional->id,
+            'location_id' => $casaA->id,
+            'title' => 'Ensaio A2',
+            'starts_at' => '2026-06-15 20:00:00',
+            'ends_at' => '2026-06-15 22:00:00',
+            'status' => 'published',
+            'created_by' => $user->id,
+        ]);
+        Event::query()->create([
+            'regional_id' => $regional->id,
+            'location_id' => $casaB->id,
+            'title' => 'Culto B paralelo',
+            'starts_at' => '2026-06-15 19:30:00',
+            'ends_at' => '2026-06-15 21:30:00',
+            'status' => 'published',
+            'created_by' => $user->id,
+        ]);
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)
+            ->test(EventList::class)
+            ->set('cursor', '2026-06-15')
+            ->call('setView', 'year')
+            ->call('setDisplayMode', 'gantt')
+            ->assertSee('1 conflito')
+            ->assertSee('Culto A1')
+            ->assertSee('Ensaio A2')
+            ->assertSee('Casa A')
+            ->assertDontSee('Culto B paralelo')
+            ->assertSeeHtml('CONFLITO');
     }
 }

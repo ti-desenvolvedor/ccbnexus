@@ -18,7 +18,7 @@
                 @foreach ($events as $e)
                     <tr wire:key="ev-{{ $e->id }}">
                         <td class="px-4 py-3 text-slate-600">{{ $e->starts_at->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</td>
-                        <td class="px-4 py-3 font-medium">{{ $e->title }}</td>
+                        <td class="px-4 py-3 font-medium">{{ $e->displayTitle() }}</td>
                         <td class="px-4 py-3 text-slate-600">{{ $e->eventType?->name ?? '—' }}</td>
                         <td class="px-4 py-3 text-slate-600">{{ $e->meetingRoom?->name ?? $e->location?->name ?? '—' }}</td>
                         <td class="px-4 py-3 text-slate-600">{{ $e->attendantLabel() ?: '—' }}</td>

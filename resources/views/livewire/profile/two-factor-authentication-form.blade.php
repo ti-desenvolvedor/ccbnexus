@@ -10,13 +10,22 @@ new class extends Component
 
     public string $current_password = '';
 
+    public string $enableError = '';
+
     /** @var list<string> */
     public array $recoveryCodes = [];
 
     public function enable(TwoFactorService $twoFactor): void
     {
-        $twoFactor->beginEnrollment(Auth::user());
-        $this->reset('code', 'recoveryCodes');
+        try {
+            $user = Auth::user();
+            $twoFactor->beginEnrollment($user);
+            $user->refresh();
+            $this->reset('code', 'recoveryCodes', 'enableError');
+        } catch (\Throwable $e) {
+            report($e);
+            $this->enableError = __('Não foi possível iniciar a verificação. Tente novamente ou contacte o suporte.');
+        }
     }
 
     public function confirm(TwoFactorService $twoFactor): void
@@ -70,12 +79,21 @@ new class extends Component
     {
         $user = Auth::user();
         $pending = ! $user->hasTwoFactorEnabled() && filled($user->two_factor_secret);
+        $qrSvg = null;
+
+        if ($pending) {
+            try {
+                $qrSvg = $twoFactor->qrCodeSvg($user);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         return [
             'enabled' => $user->hasTwoFactorEnabled(),
             'pending' => $pending,
             'required' => $twoFactor->isRequiredFor($user),
-            'qrSvg' => $pending ? $twoFactor->qrCodeSvg($user) : null,
+            'qrSvg' => $qrSvg,
             'secret' => $pending ? (string) $user->two_factor_secret : null,
             'remaining' => count((array) $user->two_factor_recovery_codes),
         ];
@@ -100,18 +118,27 @@ new class extends Component
                 </x-nexus.alert>
             @endif
 
+            @if ($enableError !== '')
+                <x-nexus.alert tone="danger">{{ $enableError }}</x-nexus.alert>
+            @endif
+
             @if ($enabled)
                 <x-nexus.alert tone="success">
                     {{ __('Ativa. Restam :count códigos de recuperação.', ['count' => $remaining]) }}
                 </x-nexus.alert>
             @endif
 
-            @if ($recoveryCodes !== [])
+            @php
+                $flashRecoveryCodes = session('two_factor_recovery_codes');
+                $shownRecoveryCodes = $recoveryCodes !== [] ? $recoveryCodes : (is_array($flashRecoveryCodes) ? $flashRecoveryCodes : []);
+            @endphp
+
+            @if ($shownRecoveryCodes !== [])
                 <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
                     <p class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ __('Códigos de recuperação') }}</p>
                     <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('Guarde num lugar seguro. Cada um entra uma vez se perder o celular. Não voltam a aparecer.') }}</p>
                     <ul class="mt-3 grid grid-cols-2 gap-2 font-mono text-sm text-slate-900 dark:text-slate-100">
-                        @foreach ($recoveryCodes as $recoveryCode)
+                        @foreach ($shownRecoveryCodes as $recoveryCode)
                             <li>{{ $recoveryCode }}</li>
                         @endforeach
                     </ul>
@@ -121,27 +148,40 @@ new class extends Component
             @if ($pending)
                 <div class="space-y-4">
                     <p class="text-sm text-slate-700 dark:text-slate-200">{{ __('1. Leia o QR code com o aplicativo autenticador.') }}</p>
-                    <div class="inline-block rounded-xl bg-white p-3">{!! $qrSvg !!}</div>
+                    @if ($qrSvg)
+                        <div class="inline-block rounded-xl bg-white p-3">{!! $qrSvg !!}</div>
+                    @else
+                        <x-nexus.alert tone="warning">
+                            {{ __('Não foi possível gerar o QR code. Use a chave abaixo no aplicativo autenticador.') }}
+                        </x-nexus.alert>
+                    @endif
                     <p class="text-sm text-slate-600 dark:text-slate-300">
                         {{ __('Sem câmera? Digite a chave:') }}
                         <span class="break-all font-mono text-slate-900 dark:text-slate-100">{{ $secret }}</span>
                     </p>
-                    <form wire:submit="confirm" class="space-y-3">
+                    <form method="POST" action="{{ route('profile.two-factor.confirm') }}" class="space-y-3">
+                        @csrf
                         <div>
                             <x-input-label for="two_factor_code" :value="__('2. Digite o código de 6 dígitos')" />
-                            <x-text-input wire:model="code" id="two_factor_code" class="mt-1 block w-full" type="text" inputmode="numeric" autocomplete="one-time-code" />
+                            <x-text-input name="code" id="two_factor_code" class="mt-1 block w-full" type="text" inputmode="numeric" autocomplete="one-time-code" value="{{ old('code') }}" />
                             <x-input-error :messages="$errors->get('code')" class="mt-2" />
                         </div>
                         <div class="flex items-center gap-4">
-                            <x-primary-button>{{ __('Confirmar e ativar') }}</x-primary-button>
-                            <button type="button" wire:click="cancelEnrollment" class="inline-flex min-h-11 items-center text-sm font-semibold text-slate-700 underline underline-offset-4 dark:text-slate-200">
+                            <x-primary-button type="submit">{{ __('Confirmar e ativar') }}</x-primary-button>
+                            <button form="two-factor-cancel" type="submit" class="inline-flex min-h-11 items-center text-sm font-semibold text-slate-700 underline underline-offset-4 dark:text-slate-200">
                                 {{ __('Cancelar') }}
                             </button>
                         </div>
                     </form>
+                    <form id="two-factor-cancel" method="POST" action="{{ route('profile.two-factor.cancel') }}" class="hidden">
+                        @csrf
+                    </form>
                 </div>
             @elseif (! $enabled)
-                <x-primary-button type="button" wire:click="enable">{{ __('Ativar verificação em duas etapas') }}</x-primary-button>
+                <form method="POST" action="{{ route('profile.two-factor.begin') }}">
+                    @csrf
+                    <x-primary-button type="submit">{{ __('Ativar verificação em duas etapas') }}</x-primary-button>
+                </form>
             @else
                 <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
                     <div>

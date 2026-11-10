@@ -1,20 +1,31 @@
+@php
+    $dayCount = max(1, count($weekDays));
+    $minTablePx = max(720, 72 + ($dayCount * 110));
+@endphp
+
 @if ($result->entries()->isEmpty() && ! $periodHasHoliday)
     <x-nexus.empty-state
         title="Nenhum evento neste período"
-        description="Ajuste a pesquisa, o tipo ou o canal, ou mude o mês."
+        description="Ajuste a pesquisa, o tipo ou o canal, ou mude o período."
         :href="$canCreate ? route('agenda.events.create') : null"
         action-label="Novo evento"
     />
 @else
-<div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-    <table class="min-w-[720px] border-collapse text-xs">
-        <caption class="sr-only">Calendário semanal de eventos</caption>
+<div class="w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+    <table class="w-full table-fixed border-collapse text-xs" style="min-width: {{ $minTablePx }}px;">
+        <caption class="sr-only">Calendário de eventos ({{ $dayCount }} dias)</caption>
+        <colgroup>
+            <col style="width: 4.5rem;" />
+            @foreach ($weekDays as $day)
+                <col />
+            @endforeach
+        </colgroup>
         <thead>
             <tr class="bg-slate-50 dark:bg-slate-900">
                 <th class="sticky left-0 z-10 bg-slate-50 px-2 py-2 text-left dark:bg-slate-900">Hora</th>
                 @foreach ($weekDays as $day)
-                    <th class="px-2 py-2 text-center font-semibold {{ $day['isToday'] ? 'text-primary-700 dark:text-primary-300' : '' }}">
-                        <div>{{ $day['label'] }}</div>
+                    <th class="px-1 py-2 text-center font-semibold {{ $day['isToday'] ? 'text-primary-700 dark:text-primary-300' : '' }}">
+                        <div class="truncate">{{ $day['label'] }}</div>
                         @foreach ($holidaysByDate[$day['date']] ?? [] as $holidayName)
                             <div class="mt-1 truncate text-[11px] font-semibold text-amber-800 dark:text-amber-200" title="{{ $holidayName }}">{{ $holidayName }}</div>
                         @endforeach

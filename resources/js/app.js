@@ -11,6 +11,27 @@ function createNexusStore() {
         sidebarListenersBound: false,
         theme: 'light', // light|dark
         palette: 'blue', // see config/nexus.php ui.palettes
+        // Fallback se o boot não enviar palettes (ex.: marketing). Manter alinhado a nexus.ui.palettes.
+        allowedPalettes: [
+            'blue',
+            'navy',
+            'indigo',
+            'teal',
+            'green',
+            'green_dark',
+            'pastel_mint',
+            'purple',
+            'pastel_lilac',
+            'rose',
+            'pastel_peach',
+            'red',
+            'red_dark',
+            'orange',
+            'yellow',
+            'brown',
+            'gray',
+            'black',
+        ],
         path: '/',
         menu: {
             org: false,
@@ -36,6 +57,10 @@ function createNexusStore() {
             const storedPalette = localStorage.getItem('nexus.palette');
             const accountTheme = hints?.theme;
             const accountPalette = hints?.palette;
+
+            if (Array.isArray(hints?.palettes) && hints.palettes.length) {
+                this.allowedPalettes = hints.palettes.filter((p) => typeof p === 'string' && p.length);
+            }
 
             this.theme = storedTheme || accountTheme || 'light';
             this.setPalette(storedPalette || accountPalette || 'blue');
@@ -131,8 +156,17 @@ function createNexusStore() {
             }
         },
 
+        isDesktopSidebar() {
+            return typeof window !== 'undefined'
+                && window.matchMedia('(min-width: 1024px)').matches;
+        },
+
         toggleSidebar() {
             this.sidebarOpen = !this.sidebarOpen;
+            // Gaveta mobile: sempre com nomes (peek), mesmo se a conta usa menu minimizado no desktop.
+            if (this.sidebarOpen && !this.isDesktopSidebar()) {
+                this.sidebarPeek = true;
+            }
             this.syncSidebarScrollLock();
         },
 
@@ -145,7 +179,7 @@ function createNexusStore() {
             if (typeof document === 'undefined') {
                 return;
             }
-            const lock = this.sidebarOpen && !window.matchMedia('(min-width: 1024px)').matches;
+            const lock = this.sidebarOpen && !this.isDesktopSidebar();
             document.documentElement.style.overflow = lock ? 'hidden' : '';
         },
 
@@ -177,6 +211,11 @@ function createNexusStore() {
         },
 
         isSidebarRail() {
+            // Rail só em lg+; no telemóvel a gaveta nunca encolhe para ícones.
+            if (!this.isDesktopSidebar()) {
+                return false;
+            }
+
             return this.sidebarDensity === 'icons' && !this.sidebarPeek;
         },
 
@@ -238,23 +277,9 @@ function createNexusStore() {
         },
 
         setPalette(palette) {
-            const allowed = [
-                'blue',
-                'navy',
-                'teal',
-                'green',
-                'green_dark',
-                'pastel_mint',
-                'purple',
-                'pastel_lilac',
-                'rose',
-                'pastel_peach',
-                'red',
-                'red_dark',
-                'orange',
-                'brown',
-                'gray',
-            ];
+            const allowed = Array.isArray(this.allowedPalettes) && this.allowedPalettes.length
+                ? this.allowedPalettes
+                : ['blue'];
             this.palette = allowed.includes(palette) ? palette : 'blue';
             localStorage.setItem('nexus.palette', this.palette);
             this.applyPalette();
@@ -265,8 +290,10 @@ function createNexusStore() {
                 this.menu[key] = false;
             }
 
-            this.closeSidebar();
-            this.armSidebarPeek();
+            // Não fechar a gaveta mobile ao expandir uma secção (só navegar fecha).
+            if (this.isDesktopSidebar() && this.sidebarDensity === 'icons') {
+                this.armSidebarPeek();
+            }
 
             const subMenuKeys = ['catalog'];
             const isSubMenu = subMenuKeys.includes(key);
@@ -301,6 +328,13 @@ function createNexusStore() {
                 const pages = e?.detail?.pages;
                 if (Array.isArray(pages)) {
                     this.pinnedPages = pages;
+                }
+                const message = e?.detail?.message;
+                if (message) {
+                    const kind = e?.detail?.kind;
+                    window.nexusToast?.(message, {
+                        tone: ['success', 'warning', 'danger', 'info'].includes(kind) ? kind : 'success',
+                    });
                 }
             });
         },
@@ -757,6 +791,10 @@ function registerNexusAlpine(Alpine) {
         Alpine.store('nexusDialog', createDialogStore());
     }
 
+    if (!Alpine.store('nexusToast')) {
+        Alpine.store('nexusToast', createToastStore());
+    }
+
     Alpine.data('nexusCommandPalette', nexusCommandPalette);
     Alpine.data('nexusFormProgress', nexusFormProgress);
     Alpine.data('nexusPasswordMeter', nexusPasswordMeter);
@@ -1050,3 +1088,98 @@ function installNexusDialogs() {
 }
 
 installNexusDialogs();
+installNexusToasts();
+
+function createToastStore() {
+    return {
+        items: [],
+        _seq: 0,
+        _timers: {},
+
+        push(raw = {}) {
+            const message = String(raw.message ?? raw.title ?? '').trim();
+            if (!message) {
+                return null;
+            }
+
+            const id = ++this._seq;
+            const tone = ['success', 'warning', 'danger', 'info'].includes(raw.tone) ? raw.tone : 'info';
+            const title = String(raw.title ?? '').trim();
+            const timeout = Number.isFinite(raw.timeout) ? Math.max(0, raw.timeout) : 4200;
+            const item = {
+                id,
+                tone,
+                title: title && title !== message ? title : '',
+                message,
+                timeout,
+            };
+
+            this.items = [...this.items, item].slice(-5);
+
+            if (timeout > 0) {
+                this._timers[id] = window.setTimeout(() => this.dismiss(id), timeout);
+            }
+
+            return id;
+        },
+
+        dismiss(id) {
+            if (this._timers[id]) {
+                window.clearTimeout(this._timers[id]);
+                delete this._timers[id];
+            }
+            this.items = this.items.filter((item) => item.id !== id);
+        },
+
+        clear() {
+            Object.keys(this._timers).forEach((key) => window.clearTimeout(this._timers[key]));
+            this._timers = {};
+            this.items = [];
+        },
+    };
+}
+
+function whenNexusToast(callback) {
+    const store = window.Alpine?.store?.('nexusToast');
+    if (store) {
+        callback(store);
+        return;
+    }
+
+    document.addEventListener('alpine:init', () => {
+        const ready = window.Alpine?.store?.('nexusToast');
+        if (ready) {
+            callback(ready);
+        }
+    }, { once: true });
+}
+
+function installNexusToasts() {
+    if (window.__nexusToastsInstalled) {
+        return;
+    }
+    window.__nexusToastsInstalled = true;
+
+    window.nexusToast = (message, options = {}) => {
+        const payload = typeof message === 'object' && message !== null
+            ? message
+            : { message, ...options };
+
+        whenNexusToast((store) => store.push(payload));
+    };
+
+    window.addEventListener('nexus-toast', (event) => {
+        const detail = event?.detail;
+        if (!detail) {
+            return;
+        }
+        window.nexusToast(detail);
+    });
+
+    document.addEventListener('livewire:init', () => {
+        window.Livewire?.on?.('nexus-toast', (payload) => {
+            const detail = Array.isArray(payload) ? payload[0] : payload;
+            window.nexusToast(detail || {});
+        });
+    });
+}

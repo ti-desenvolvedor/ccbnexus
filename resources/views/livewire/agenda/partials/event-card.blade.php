@@ -1,5 +1,5 @@
 <article class="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
-    <div class="font-semibold">{{ $e->title }}</div>
+    <div class="font-semibold">{{ $e->displayTitle() }}</div>
     <p class="mt-1 text-slate-600 dark:text-slate-300">{{ $e->starts_at->timezone(config('app.timezone'))->format('d/m/Y H:i') }} · {{ $e->eventType?->name ?? '—' }}</p>
     <p class="text-slate-600 dark:text-slate-300">{{ $e->meetingRoom?->name ?? $e->location?->name ?? '—' }} · {{ $e->attendantLabel() ?: '—' }}</p>
     <div class="mt-2 flex flex-wrap items-center gap-2">

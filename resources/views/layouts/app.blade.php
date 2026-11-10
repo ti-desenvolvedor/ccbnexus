@@ -27,6 +27,7 @@
             'facilitator' => request()->routeIs(['access.requests.*', 'agenda.approvals.*', 'facilitator.*', 'infrastructure.room-reservations.*']),
             'theme' => auth()->user()?->resolvedUiTheme(),
             'palette' => auth()->user()?->resolvedUiPalette(),
+            'palettes' => \App\Support\NexusUi::paletteKeys(),
             'sidebar' => auth()->user()?->resolvedUiSidebar(),
             'pinnedPages' => auth()->user()?->pinnedPages() ?? [],
             'jumpCommands' => \App\Support\NexusShellCommands::forUser(auth()->user()),
@@ -157,7 +158,7 @@
                                     x-transition:leave-end="-translate-y-1 opacity-0"
                                     @click.outside="open = false"
                                     @keydown.escape.window="open = false"
-                                    class="absolute right-0 z-[60] mt-2 w-[min(20rem,calc(100vw-1rem))] origin-top-right overflow-hidden rounded-xl border shadow-xl ring-1 ring-black/5 dark:ring-white/10"
+                                    class="absolute right-0 z-[60] mt-2 w-[min(20rem,calc(100vw-1rem))] origin-top-right overflow-hidden rounded-xl border shadow-xl ring-1 ring-black/5 dark:ring-white/10 max-sm:fixed max-sm:left-2 max-sm:right-2 max-sm:top-16 max-sm:mt-0 max-sm:w-auto max-sm:origin-top"
                                     style="border-color: rgb(var(--topbar-border) / 0.92); background-color: rgb(var(--topbar-bg) / 1); color: rgb(var(--topbar-text) / 1);"
                                     role="menu"
                                 >
@@ -181,7 +182,7 @@
                                         </div>
                                         <div class="my-3 border-t" style="border-color: rgb(var(--topbar-border) / 0.65);"></div>
                                         <div class="px-1 pb-2 text-xs font-semibold uppercase tracking-wide" style="color: rgb(var(--topbar-muted) / 1);">{{ __('Cor primária') }}</div>
-                                        <x-nexus.palette-picker class="max-h-72 overflow-y-auto pr-0.5" />
+                                        <x-nexus.palette-picker class="max-h-72 overflow-y-auto pr-0.5 max-sm:grid-cols-1 sm:max-h-72" />
                                     </div>
                                 </div>
                             </div>
@@ -282,6 +283,12 @@
                 <main class="mx-auto w-full max-w-full px-4 py-8 sm:px-6 lg:px-8">
                     @if (session('status') && session('status') !== 'verification-link-sent')
                         <x-nexus.alert tone="success" class="mb-6">{{ session('status') }}</x-nexus.alert>
+                        <div
+                            class="hidden"
+                            aria-hidden="true"
+                            x-data
+                            x-init="window.nexusToast(@js(session('status')), { tone: 'success' })"
+                        ></div>
                     @endif
                     {{ $slot }}
                 </main>
@@ -298,6 +305,7 @@
         @endauth
 
         <x-nexus.dialog />
+        <x-nexus.toast-stack />
 
         <style>
             [x-cloak] { display: none !important; }

@@ -13,7 +13,7 @@
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100" x-data x-init="$store.nexus.boot()">
+    <body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100" x-data x-init="$store.nexus.boot(@js(['palettes' => \App\Support\NexusUi::paletteKeys()]))">
         <header class="sticky top-0 z-30 border-b backdrop-blur" style="background-color: rgb(var(--topbar-bg) / 0.80); border-color: rgb(var(--topbar-border) / 0.80); color: rgb(var(--topbar-text) / 1);">
             <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
                 <a href="{{ route('home') }}" class="flex min-w-0 items-center rounded-lg outline-none ring-offset-2 ring-offset-transparent transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary-500">
@@ -95,6 +95,7 @@
 
         <style>[x-cloak] { display: none !important; }</style>
         <x-nexus.dialog />
+        <x-nexus.toast-stack />
     </body>
 </html>
 

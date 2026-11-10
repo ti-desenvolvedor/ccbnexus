@@ -29,5 +29,6 @@
             </div>
         </div>
         <x-nexus.dialog />
+        <x-nexus.toast-stack />
     </body>
 </html>

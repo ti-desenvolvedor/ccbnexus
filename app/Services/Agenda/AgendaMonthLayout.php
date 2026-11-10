@@ -103,7 +103,7 @@ class AgendaMonthLayout
                     'eventId' => (int) $event->id,
                     'editId' => $event->agendaEditId(),
                     'time' => $event->starts_at->timezone(config('app.timezone'))->format('H:i'),
-                    'title' => (string) $event->title,
+                    'title' => AgendaDisplayTitle::from((string) $event->title),
                     'status' => $this->statusLabel($event),
                 ];
             }
@@ -154,7 +154,7 @@ class AgendaMonthLayout
             'eventId' => (int) $event->id,
             'editId' => $event->agendaEditId(),
             'time' => $start.'–'.$end,
-            'title' => (string) $event->title,
+            'title' => AgendaDisplayTitle::from((string) $event->title),
             'type' => $event->eventType?->name ?? '—',
             'place' => $event->meetingRoom?->name ?? $event->location?->name ?? '—',
             'attendant' => $event->attendantLabel() ?: '—',

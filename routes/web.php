@@ -57,6 +57,12 @@ Route::view('profile', 'profile')
     ->middleware(['auth'])
     ->name('profile');
 
+Route::middleware(['auth'])->prefix('profile/two-factor')->name('profile.two-factor.')->group(function () {
+    Route::post('begin', [\App\Http\Controllers\TwoFactorEnrollmentController::class, 'begin'])->name('begin');
+    Route::post('confirm', [\App\Http\Controllers\TwoFactorEnrollmentController::class, 'confirm'])->name('confirm');
+    Route::post('cancel', [\App\Http\Controllers\TwoFactorEnrollmentController::class, 'cancel'])->name('cancel');
+});
+
 Route::view('/accesso/solicitar', 'pages.public.access-request')
     ->middleware('throttle:10,1')
     ->name('access.request');

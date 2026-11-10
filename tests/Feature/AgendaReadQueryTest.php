@@ -234,6 +234,100 @@ class AgendaReadQueryTest extends TestCase
         $this->assertSame('Lote 0', $result->entries()->first()->title);
     }
 
+    public function test_days15_window_spans_fifteen_days_from_cursor(): void
+    {
+        [$a] = $this->regionals();
+        $user = $this->viewer($a);
+        $this->event($a, 'Dia 1', [
+            'starts_at' => '2026-06-01 10:00:00',
+            'ends_at' => '2026-06-01 11:00:00',
+        ]);
+        $this->event($a, 'Dia 15', [
+            'starts_at' => '2026-06-15 10:00:00',
+            'ends_at' => '2026-06-15 11:00:00',
+        ]);
+        $this->event($a, 'Dia 16 fora', [
+            'starts_at' => '2026-06-16 10:00:00',
+            'ends_at' => '2026-06-16 11:00:00',
+        ]);
+
+        session(['nexus.active_regional_id' => $a->id]);
+        $result = app(AgendaReadQuery::class)->read($user, new AgendaReadCriteria(
+            mode: AgendaReadCriteria::MODE_OCCURRENCES,
+            window: AgendaReadCriteria::WINDOW_DAYS15,
+            cursor: '2026-06-01',
+        ));
+
+        $this->assertSame('2026-06-01 00:00:00', $result->rangeStart?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-06-16 00:00:00', $result->rangeEnd?->format('Y-m-d H:i:s'));
+        $this->assertSame(['Dia 1', 'Dia 15'], $this->pluck($result));
+    }
+
+    public function test_year_window_covers_civil_year_and_keeps_regional_scope(): void
+    {
+        [$a, $b] = $this->regionals();
+        $user = $this->viewer($a);
+        $this->event($a, 'Janeiro A', [
+            'starts_at' => '2026-01-15 19:00:00',
+            'ends_at' => '2026-01-15 21:00:00',
+        ]);
+        $this->event($a, 'Dezembro A', [
+            'starts_at' => '2026-12-20 19:00:00',
+            'ends_at' => '2026-12-20 21:00:00',
+        ]);
+        $this->event($a, 'Fora do ano', [
+            'starts_at' => '2027-01-01 19:00:00',
+            'ends_at' => '2027-01-01 21:00:00',
+        ]);
+        $this->event($b, 'Outra regional', [
+            'starts_at' => '2026-06-10 19:00:00',
+            'ends_at' => '2026-06-10 21:00:00',
+        ]);
+
+        session(['nexus.active_regional_id' => $a->id]);
+        $result = app(AgendaReadQuery::class)->read($user, new AgendaReadCriteria(
+            mode: AgendaReadCriteria::MODE_OCCURRENCES,
+            window: AgendaReadCriteria::WINDOW_YEAR,
+            cursor: '2026-06-01',
+        ));
+
+        $this->assertSame('2026-01-01 00:00:00', $result->rangeStart?->format('Y-m-d H:i:s'));
+        $this->assertSame('2027-01-01 00:00:00', $result->rangeEnd?->format('Y-m-d H:i:s'));
+        $this->assertSame(['Janeiro A', 'Dezembro A'], $this->pluck($result));
+        $this->assertFalse($result->truncated);
+
+        $layout = app(\App\Services\Agenda\AgendaYearLayout::class);
+        $board = $layout->board($result);
+        $this->assertCount(12, $board);
+        $this->assertSame(1, $board[0]['month']);
+        $this->assertCount(1, $board[0]['cards']);
+        $this->assertSame('Janeiro A', $board[0]['cards'][0]['title']);
+        $this->assertCount(1, $board[11]['cards']);
+        $this->assertSame('Dezembro A', $board[11]['cards'][0]['title']);
+
+        $mural = $layout->mural($result);
+        $this->assertCount(12, $mural);
+        $this->assertSame(1, $mural[0]['eventCount']);
+        $this->assertSame(1, $mural[0]['busyDays']);
+        $this->assertSame(1, $mural[11]['eventCount']);
+        $this->assertSame(0, $mural[5]['eventCount']);
+        $jan15 = collect($mural[0]['weeks'])->flatten(1)->firstWhere('date', '2026-01-15');
+        $this->assertSame(1, $jan15['count']);
+        $this->assertSame(['Janeiro A'], $jan15['titles']);
+    }
+
+    public function test_year_window_hides_other_regional_events(): void
+    {
+        [$a, $b] = $this->regionals();
+        $user = $this->viewer($a);
+        $this->event($a, 'Visivel ano');
+        $this->event($b, 'Vazamento ano');
+
+        $titles = $this->titles($user, $a->id, AgendaReadCriteria::WINDOW_YEAR);
+
+        $this->assertSame(['Visivel ano'], $titles);
+    }
+
     public function test_refuses_user_without_view_permission(): void
     {
         [$a] = $this->regionals();

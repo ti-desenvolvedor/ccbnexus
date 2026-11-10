@@ -16,6 +16,7 @@ class EnsureTwoFactorEnrolled
 {
     private const ALLOWED_ROUTES = [
         'profile',
+        'profile.two-factor.*',
         'logout',
         'verification.*',
         'password.confirm',

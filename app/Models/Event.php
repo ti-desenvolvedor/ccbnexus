@@ -187,6 +187,12 @@ class Event extends Model
         return ($this->is_occurrence && $this->parent_event_id) ? (int) $this->parent_event_id : (int) $this->id;
     }
 
+    /** Título para UI (sem sufixos de canal tipo "— só WhatsApp"). */
+    public function displayTitle(): string
+    {
+        return \App\Services\Agenda\AgendaDisplayTitle::from((string) $this->title);
+    }
+
     public function effectiveStatusLabel(): string
     {
         return match ($this->effectiveStatus()) {
