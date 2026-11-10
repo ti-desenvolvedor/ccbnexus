@@ -131,7 +131,7 @@ O cadastro plano de “público” (`Audience` com nome/slug apenas) é **insufi
 | Feito | Recuperar senha visível no login; admin envia link de redefinição; impersonate de suporte com auditoria (`personificar_usuario` fora dos papéis por omissão) |
 | Feito | Secretaria: CRUD listar/criar/editar de Avisos, Alterações de culto e Coletas especiais com labels de data e lista na mesma página |
 | Feito | RBAC escopado Opção B (`scoped_role_assignments`, `events.administration_id`, tipos `allowed_scopes`, personas/matriz de teste) |
-| Próximo | Retirar CRUD `audiences`; pessoas N:N; casa de oração como dono de evento/aviso |
+| Próximo | **DUR** — duração/término no agendamento (UX sobre `starts_at`/`ends_at`; ver fatias DUR-01…); depois: retirar CRUD `audiences`; pessoas N:N; casa de oração como dono de evento/aviso |
 
 ### Impeccable (UI)
 

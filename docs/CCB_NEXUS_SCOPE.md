@@ -78,6 +78,7 @@ Ordem fixa em cada entrega:
 2. Evento, aviso WhatsApp, exportação e pedido de acesso sem `regional_id` deixaram de ser visíveis fora do super-admin. Escrita da secretaria exige `editar_evento`, `gerenciar_avisos` ou `moderar_conteudo` — `visualizar_relatorios` só lê.
 3. Deprecar **`audiences`** em favor de `public_*` (decisão explícita em PR).
 4. UX Facilitador: menu, command palette, calendário semanal de salas, empty states, contexto no topbar.
+4b. **Duração / término no agendamento:** `starts_at`/`ends_at` já existem e alimentam conflitos; falta UX clara de **duração prevista** (atalhos + rótulo) no form e no drawer, e mostrar fim/duração nas vistas da agenda (fatias DUR-*).
 5. ~~Policies ainda **permission-only** em Parking / catálogo / templates WhatsApp / Approvals queue.~~ *(Etapa 3: checks de regional/escopo aplicados.)*
 6. **Pessoas** N:N e módulo Avisos/Relatórios ricos — fatias futuras (ver `AGENTS.md`).
 7. ~~**Senha e suporte:** tornar “Esqueci minha senha” óbvio no login; na lista de usuários, enviar o link de redefinição (sem mostrar senha); impersonate com permissão, escopo, justificativa e auditoria.~~ Entregue. A permissão `personificar_usuario` não entra nos papéis atuais; super-admin personifica sem ela. RBAC escopado continua em seguida.
@@ -160,7 +161,7 @@ Manter **Spatie**; mapear permissões do master para `Permission::firstOrCreate`
 
 ## 8. UX — cadastro de evento (abas)
 
-1. Dados principais  
+1. Dados principais — inclui **início** + **término** (campo canónico `ends_at`) e **duração prevista** na UI (atalhos / rótulo derivado; não duplicar coluna de duração no schema). Form completo e drawer rápido.  
 2. Local  
 3. Público  
 4. **Recorrência** (semanal simples, opcional) — *hoje estava na aba «Estrutura» no UI; deve ficar numa aba ou bloco próprio*  
