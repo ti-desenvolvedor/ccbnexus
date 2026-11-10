@@ -289,7 +289,20 @@ class PrepareFtpDeployCommand extends Command
         $env = preg_replace('/^SESSION_DRIVER=.*/m', 'SESSION_DRIVER=file', $env) ?? $env;
         $env = preg_replace('/^CACHE_STORE=.*/m', 'CACHE_STORE=file', $env) ?? $env;
         $env = preg_replace('/^QUEUE_CONNECTION=.*/m', 'QUEUE_CONNECTION=sync', $env) ?? $env;
+        $env = $this->setEnvValue($env, 'SESSION_SECURE_COOKIE', 'true');
+        $env = $this->setEnvValue($env, 'SESSION_ENCRYPT', 'true');
         $files->put($envPath, $env);
+    }
+
+    private function setEnvValue(string $env, string $key, string $value): string
+    {
+        $pattern = '/^'.preg_quote($key, '/').'=.*/m';
+
+        if (preg_match($pattern, $env)) {
+            return preg_replace($pattern, $key.'='.$value, $env) ?? $env;
+        }
+
+        return rtrim($env, "\r\n").PHP_EOL.$key.'='.$value.PHP_EOL;
     }
 
     private function deleteGlob(Filesystem $files, string $pattern): void

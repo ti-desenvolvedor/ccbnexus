@@ -122,6 +122,32 @@
             </div>
         </section>
 
+        <div class="hidden" aria-hidden="true">
+            <label for="website">{{ __('Não preencha este campo') }}</label>
+            <input wire:model="website" id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
+        </div>
+
+        @if ($captchaRequired)
+            <section aria-labelledby="access-captcha-heading" class="space-y-2 border-t border-slate-200 pt-6 dark:border-slate-700">
+                <h2 id="access-captcha-heading" class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ __('Código da imagem') }}</h2>
+                <p class="text-xs text-slate-500">{{ __('Já houve vários pedidos a partir desta rede. Digite os caracteres da imagem para continuar.') }}</p>
+                <div class="flex items-center gap-3">
+                    <img
+                        src="{{ route('access.request.captcha') }}?v={{ $captchaStamp }}"
+                        alt="{{ __('Código de verificação') }}"
+                        width="180"
+                        height="56"
+                        class="rounded-lg border border-slate-200 dark:border-slate-700"
+                    />
+                    <button type="button" wire:click="refreshCaptcha" class="inline-flex min-h-11 items-center text-sm font-semibold text-slate-700 underline underline-offset-4 dark:text-slate-200">
+                        {{ __('Trocar imagem') }}
+                    </button>
+                </div>
+                <x-text-input wire:model="captcha" id="access_captcha" class="block w-full min-h-[44px]" type="text" autocomplete="off" />
+            </section>
+        @endif
+        <x-input-error :messages="$errors->get('captcha')" class="mt-2" />
+
         <div class="flex flex-col gap-3 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700">
             <a href="{{ route('login') }}" wire:navigate class="inline-flex min-h-11 items-center justify-center text-sm font-semibold text-slate-700 underline underline-offset-4 dark:text-slate-200">
                 {{ __('Já tem conta? Entrar') }}

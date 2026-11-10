@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Security;
 
+use App\Http\Kernel;
+use App\Http\Middleware\TrustHosts;
 use App\Models\AccessRequest;
 use App\Models\Administration;
 use App\Models\MeetingRoom;
@@ -108,6 +110,20 @@ class NexusHardeningTest extends TestCase
     public function test_status_endpoint_ok(): void
     {
         $this->getJson('/status')->assertOk()->assertJsonStructure(['app', 'ok', 'time']);
+    }
+
+    public function test_trust_hosts_is_global_and_only_accepts_app_url_host(): void
+    {
+        $this->assertTrue(app(Kernel::class)->hasMiddleware(TrustHosts::class));
+
+        config(['app.url' => 'https://ccb.tinexus.com.br']);
+        $patterns = array_filter(app(TrustHosts::class)->hosts());
+        $this->assertNotEmpty($patterns);
+
+        $matches = fn (string $host): bool => collect($patterns)->contains(fn (string $p) => preg_match('/'.$p.'/', $host) === 1);
+        $this->assertTrue($matches('ccb.tinexus.com.br'));
+        $this->assertFalse($matches('evil.example.com'));
+        $this->assertFalse($matches('ccb.tinexus.com.br.evil.com'));
     }
 
     protected function seedPermissions(): void

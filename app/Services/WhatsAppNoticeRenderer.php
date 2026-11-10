@@ -64,17 +64,12 @@ class WhatsAppNoticeRenderer
             return '';
         }
 
-        return 'Para: '.$names->implode(', ').'.';
+        return '*Público:* '.$names->implode(', ');
     }
 
     private function whatsappGroupsText(Event $event): string
     {
-        $event->loadMissing('whatsappGroups');
-        $names = $event->whatsappGroups->where('is_active', true)->pluck('name')->filter()->values();
-        if ($names->isEmpty()) {
-            return '';
-        }
-
-        return 'Grupos: '.$names->implode(', ').'.';
+        // Destino dos grupos WhatsApp não entra no texto enviado — só na UI.
+        return '';
     }
 }

@@ -27,16 +27,15 @@ class AccessRequestService
                 $user = $existing;
             } else {
                 $password = Str::password(16);
-                $user = User::query()->create([
+                $user = new User([
                     'name' => $request->name,
                     'email' => $request->email,
                     'phone' => $request->phone,
                     ...PasswordStrength::stored($password),
-                    'email_verified_at' => now(),
                     'regional_id' => $request->regional_id,
                     'administration_id' => $request->administration_id,
                 ]);
-                $user->forceFill(['is_super_admin' => false])->save();
+                $user->forceFill(['email_verified_at' => now(), 'is_super_admin' => false])->save();
             }
 
             $safeRole = $this->safeRoleName($reviewer, $roleName);

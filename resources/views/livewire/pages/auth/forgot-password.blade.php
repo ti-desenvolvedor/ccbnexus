@@ -15,7 +15,7 @@ new #[Layout('layouts.guest')] class extends Component
     public function sendPasswordResetLink(): void
     {
         $this->validate([
-            'email' => ['required', 'string', 'email', 'max:255'],
+            'email' => ['required', 'string', 'email', new \App\Rules\SafeEmail, 'max:255'],
         ]);
 
         $ipKey = 'password-reset-ip|'.request()->ip();

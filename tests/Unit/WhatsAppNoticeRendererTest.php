@@ -10,16 +10,20 @@ use Tests\TestCase;
 
 class WhatsAppNoticeRendererTest extends TestCase
 {
-    public function test_renders_whatsapp_bold_and_strips_empty_markers(): void
+    public function test_renders_whatsapp_bold_and_emoji(): void
     {
+        $memo = "\u{1F4DD}";
+        $pin = "\u{1F4CD}";
+        $tie = "\u{1F454}";
+
         $template = new WhatsAppNoticeTemplate([
             'body' => implode("\n", [
                 '*Congregação Cristã no Brasil*',
-                '📝 *COMUNICADO!*',
+                $memo.' *COMUNICADO!*',
                 '*{event_title}*',
                 'Próxima *{weekday}*, dia *{date}*, às *{time}*',
-                '📍 Local: *{location}*',
-                '👔 Traje: *{dress_code}*',
+                $pin.' Local: *{location}*',
+                $tie.' Traje: *{dress_code}*',
                 '{notes}',
                 '{signature}',
             ]),
@@ -38,15 +42,18 @@ class WhatsAppNoticeRendererTest extends TestCase
         $text = app(WhatsAppNoticeRenderer::class)->renderForEvent($event, $template, [
             'location' => 'Administração',
             'notes' => '',
-            'signature' => '',
+            'signature' => "*A Administração*\n*Regional Embu das Artes*",
         ]);
 
         $this->assertStringContainsString('*Congregação Cristã no Brasil*', $text);
-        $this->assertStringContainsString('📝 *COMUNICADO!*', $text);
+        $this->assertStringContainsString($memo.' *COMUNICADO!*', $text);
         $this->assertStringContainsString('*Reunião de Oficiais*', $text);
-        $this->assertStringContainsString('📍 Local: *Administração*', $text);
-        $this->assertStringContainsString('👔 Traje: *Social*', $text);
-        $this->assertStringNotContainsString('ℭ', $text);
+        $this->assertStringContainsString($pin.' Local: *Administração*', $text);
+        $this->assertStringContainsString($tie.' Traje: *Social*', $text);
+        $this->assertStringContainsString('*A Administração*', $text);
+        $this->assertSame(1, preg_match('/'.$memo.'/u', $text));
+        $this->assertStringNotContainsString("\u{FFFD}", $text);
+        $this->assertStringNotContainsString('[Enviar para:', $text);
         $this->assertDoesNotMatchRegularExpression('/\*[ \t]*\*/', $text);
     }
 }

@@ -6,6 +6,9 @@ use App\Models\AccessRequest;
 use App\Models\Administration;
 use App\Models\PublicDepartment;
 use App\Models\Regional;
+use App\Rules\SafeEmail;
+use App\Services\Auth\AccessRequestSubmissionGuard;
+use App\Services\Auth\LoginCaptcha;
 use Livewire\Component;
 
 class AccessRequestForm extends Component
@@ -28,6 +31,16 @@ class AccessRequestForm extends Component
 
     public ?int $administration_id = null;
 
+    public string $website = '';
+
+    public string $captcha = '';
+
+    public function refreshCaptcha(): void
+    {
+        LoginCaptcha::for('access_request')->issue();
+        $this->captcha = '';
+    }
+
     public function updatedRegionalId(): void
     {
         $this->administration_id = null;
@@ -46,11 +59,19 @@ class AccessRequestForm extends Component
         }
     }
 
-    public function submit(): void
+    public function submit(AccessRequestSubmissionGuard $guard): void
     {
+        if ($guard->isBot($this->website)) {
+            $this->finishSubmission();
+
+            return;
+        }
+
+        $guard->ensureAllowed(request()->ip(), $this->captcha);
+
         $data = $this->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255'],
+            'email' => ['required', 'email', new SafeEmail, 'max:255'],
             'phone' => ['nullable', 'string', 'max:40'],
             'message' => ['required', 'string', 'min:10', 'max:2000'],
             'authorizer_name' => ['required', 'string', 'max:255'],
@@ -88,15 +109,23 @@ class AccessRequestForm extends Component
         }
 
         AccessRequest::query()->create(array_merge($data, ['status' => 'pending']));
+        $guard->recordSubmission(request()->ip());
+        $this->finishSubmission();
+    }
+
+    private function finishSubmission(): void
+    {
         session()->flash('status', __('Pedido enviado. Entraremos em contacto.'));
         $this->reset([
             'name', 'email', 'phone', 'message', 'authorizer_name', 'department_name',
-            'public_department_id', 'regional_id', 'administration_id',
+            'public_department_id', 'regional_id', 'administration_id', 'website', 'captcha',
         ]);
     }
 
     public function render()
     {
+        $captchaRequired = app(AccessRequestSubmissionGuard::class)->captchaRequired(request()->ip());
+
         $regionals = Regional::query()->where('is_active', true)->orderBy('name')->get();
         $administrations = $this->regional_id
             ? Administration::query()->where('regional_id', $this->regional_id)->orderBy('name')->get()
@@ -114,6 +143,8 @@ class AccessRequestForm extends Component
             'regionals' => $regionals,
             'administrations' => $administrations,
             'departments' => $departments,
+            'captchaRequired' => $captchaRequired,
+            'captchaStamp' => LoginCaptcha::for('access_request')->stamp(),
         ]);
     }
 }

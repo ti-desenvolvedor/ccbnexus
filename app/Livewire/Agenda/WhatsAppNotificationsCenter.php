@@ -74,7 +74,9 @@ class WhatsAppNotificationsCenter extends Component
         $this->authorize('createFromEvent', [WhatsAppNotice::class, $event]);
 
         $notice = $service->createDraftFromEvent($event, $template, auth()->user(), [
-            'signature' => $event->regional?->name ? ('A Administração'."\n".$event->regional->name) : '',
+            'signature' => $event->regional?->name
+                ? ("*A Administração*\n*{$event->regional->name}*")
+                : '',
         ]);
 
         $this->active_notice_id = $notice->id;
@@ -89,7 +91,8 @@ class WhatsAppNotificationsCenter extends Component
         $notice = WhatsAppNotice::query()->findOrFail($this->active_notice_id);
         $this->authorize('view', $notice);
 
-        $service->updateDraftText($notice, $this->body_final);
+        $updated = $service->updateDraftText($notice, $this->body_final);
+        $this->body_final = $updated->body_final;
         session()->flash('status', __('Rascunho atualizado.'));
     }
 
@@ -107,11 +110,18 @@ class WhatsAppNotificationsCenter extends Component
 
     public function getWaLinkProperty(): ?string
     {
-        if (trim($this->body_final) === '') {
+        $body = trim(str_replace("\u{FFFD}", '', $this->body_final));
+        if ($body === '') {
             return null;
         }
 
-        return 'https://wa.me/?text='.rawurlencode($this->body_final);
+        // Nunca wa.me: o redirect do encurtador corrompe emoji UTF-8 de 4 bytes.
+        $encoded = rawurlencode($body);
+        if (strlen($encoded) > 4000) {
+            return 'https://api.whatsapp.com/send/';
+        }
+
+        return 'https://api.whatsapp.com/send/?text='.$encoded;
     }
 
     public function render(OrganizationalContextService $context)
@@ -163,18 +173,25 @@ class WhatsAppNotificationsCenter extends Component
         $templates = $templatesQuery->get();
 
         $history = [];
+        $targetGroups = [];
         if ($this->selected_event_id) {
             $history = WhatsAppNotice::query()
                 ->where('event_id', $this->selected_event_id)
                 ->orderByDesc('created_at')
                 ->limit(10)
                 ->get();
+
+            $selectedEvent = Event::query()->with('whatsappGroups')->find($this->selected_event_id);
+            if ($selectedEvent) {
+                $targetGroups = app(WhatsAppNoticeService::class)->targetGroupNames($selectedEvent);
+            }
         }
 
         return view('livewire.agenda.whatsapp-notifications-center', [
             'events' => $query->paginate($this->paginatePerPage()),
             'templates' => $templates,
             'history' => $history,
+            'targetGroups' => $targetGroups,
         ]);
     }
 }

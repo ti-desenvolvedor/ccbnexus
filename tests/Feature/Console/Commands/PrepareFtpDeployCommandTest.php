@@ -67,6 +67,8 @@ class PrepareFtpDeployCommandTest extends TestCase
             $env = $this->files->get($this->destination.DIRECTORY_SEPARATOR.'laravel'.DIRECTORY_SEPARATOR.'.env');
             $this->assertMatchesRegularExpression('/^APP_ENV=production/m', $env);
             $this->assertMatchesRegularExpression('/^APP_DEBUG=false/m', $env);
+            $this->assertMatchesRegularExpression('/^SESSION_SECURE_COOKIE=true/m', $env);
+            $this->assertMatchesRegularExpression('/^SESSION_ENCRYPT=true/m', $env);
             // Pacote usa template .env.example — sem valor real de senha FTP atribuído.
             $this->assertDoesNotMatchRegularExpression('/^DEPLOY_FTP_PASSWORD=.+/m', $env);
         }

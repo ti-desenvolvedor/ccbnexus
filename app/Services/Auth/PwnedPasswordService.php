@@ -4,6 +4,7 @@ namespace App\Services\Auth;
 
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class PwnedPasswordService implements UncompromisedVerifier
@@ -54,6 +55,12 @@ class PwnedPasswordService implements UncompromisedVerifier
     {
         $leaked = $this->leaked((string) ($data['value'] ?? ''));
 
-        return $leaked === null ? true : ! $leaked;
+        if ($leaked === null) {
+            Log::notice('security.pwned_check_unavailable');
+
+            return true;
+        }
+
+        return ! $leaked;
     }
 }

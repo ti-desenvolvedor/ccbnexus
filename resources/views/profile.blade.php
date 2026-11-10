@@ -69,6 +69,10 @@
                 <x-ui.card>
                     <livewire:profile.update-password-form />
                 </x-ui.card>
+
+                <x-ui.card>
+                    <livewire:profile.two-factor-authentication-form />
+                </x-ui.card>
             </div>
 
             <aside class="space-y-6 xl:col-span-4">

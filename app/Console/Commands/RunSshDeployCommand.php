@@ -9,7 +9,7 @@ use Throwable;
 class RunSshDeployCommand extends Command
 {
     protected $signature = 'ssh:run
-    {preset? : Preset (ping|optimize|migrate|seed|about|down|up) ou deixe vazio com --cmd}
+    {preset? : Preset (ping|optimize|migrate|seed|about|backup|down|up) ou deixe vazio com --cmd}
     {--cmd= : Comando shell remoto livre (ex: "ls -la")}
     {--artisan=* : Argumentos artisan remotos (ex: --artisan=route:list)}
     {--dry-run : So mostra o comando, nao executa}
@@ -34,6 +34,10 @@ class RunSshDeployCommand extends Command
         ],
         'about' => [
             ['about'],
+        ],
+        'backup' => [
+            ['backup:run'],
+            ['backup:list'],
         ],
         'down' => [
             [
@@ -75,6 +79,7 @@ class RunSshDeployCommand extends Command
             $this->line('  php artisan ssh:run migrate');
             $this->line('  php artisan ssh:run seed');
             $this->line('  php artisan ssh:run about');
+            $this->line('  php artisan ssh:run backup');
             $this->line('  php artisan ssh:run --artisan=route:list');
             $this->line('  php artisan ssh:run --cmd="ls -la ~/domains/ccb.tinexus.com.br/laravel"');
             $this->newLine();

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AgendaMonthPdfController;
+use App\Http\Controllers\Auth\LoginCaptchaController;
 use App\Http\Controllers\BaptismListDocxController;
 use App\Http\Controllers\BaptismListPdfController;
 use App\Http\Controllers\EventReportExportController;
@@ -59,6 +60,10 @@ Route::view('profile', 'profile')
 Route::view('/accesso/solicitar', 'pages.public.access-request')
     ->middleware('throttle:10,1')
     ->name('access.request');
+Route::get('/accesso/solicitar/captcha', LoginCaptchaController::class)
+    ->defaults('captcha', 'access_request')
+    ->middleware('throttle:30,1')
+    ->name('access.request.captcha');
 Route::redirect('/acesso/solicitar', '/accesso/solicitar');
 
 Route::middleware(['auth', 'verified', 'nexus.context'])->prefix('agenda')->group(function () {

@@ -2,7 +2,10 @@
 
 namespace App\Livewire\Forms;
 
+use App\Models\User;
 use App\Services\Auth\LoginCaptcha;
+use App\Services\Auth\TwoFactorChallenge;
+use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -28,15 +31,20 @@ class LoginForm extends Form
     /**
      * Attempt to authenticate the request's credentials.
      *
+     * @return bool true quando a sessão já está autenticada; false quando falta o código 2FA
+     *
      * @throws ValidationException
      */
-    public function authenticate(): void
+    public function authenticate(): bool
     {
         $this->ensureIpIsNotFlooded();
         $this->ensureIsNotRateLimited();
         $this->ensureCaptchaMatches();
 
-        if (! Auth::attempt($this->only(['email', 'password']), $this->remember)) {
+        $credentials = $this->only(['email', 'password']);
+
+        if (! Auth::validate($credentials)) {
+            event(new Failed('web', Auth::getLastAttempted(), $credentials));
             $this->registerFailure();
 
             throw ValidationException::withMessages([
@@ -45,6 +53,19 @@ class LoginForm extends Form
         }
 
         $this->clearChallenges();
+
+        /** @var User $user */
+        $user = Auth::getLastAttempted();
+
+        if ($user->hasTwoFactorEnabled()) {
+            app(TwoFactorChallenge::class)->start($user, $this->remember);
+
+            return false;
+        }
+
+        Auth::login($user, $this->remember);
+
+        return true;
     }
 
     public function captchaRequired(): bool

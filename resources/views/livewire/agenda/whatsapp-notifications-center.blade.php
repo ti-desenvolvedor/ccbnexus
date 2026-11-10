@@ -68,15 +68,57 @@
                         </div>
                     </div>
 
-                    <div x-data="{
-                        text() { return this.$refs.waBody?.value ?? ''; },
-                        copy() { navigator.clipboard.writeText(this.text()); },
-                        openWa() {
-                            const t = this.text().trim();
-                            if (!t) return;
-                            window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener,noreferrer');
-                        }
-                    }">
+                    @if ($targetGroups !== [])
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/60">
+                            <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">{{ __('Enviar para (só orientação — não vai na mensagem)') }}</p>
+                            <div class="mt-2 flex flex-wrap gap-2">
+                                @foreach ($targetGroups as $groupName)
+                                    <span class="inline-flex min-h-9 items-center rounded-lg bg-white px-2.5 text-xs font-semibold text-slate-800 ring-1 ring-slate-200 dark:bg-slate-950 dark:text-slate-100 dark:ring-slate-700">{{ $groupName }}</span>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
+                    <div
+                        x-data="{
+                            copied: false,
+                            hint: '',
+                            // wa.me redireciona e corrompe emoji (4 bytes → U+FFFD).
+                            // api.whatsapp.com/send mantém 📝📍👔 na query string.
+                            waBase: 'https://api.whatsapp.com/send/',
+                            // Limite prático de URL (navegador); acima disso, copia + cola.
+                            maxEncoded: 4000,
+                            text() { return (this.$refs.waBody?.value ?? '').replace(/\uFFFD/g, '').trim(); },
+                            async copy() {
+                                const t = this.text();
+                                if (!t) return false;
+                                try {
+                                    await navigator.clipboard.writeText(t);
+                                } catch (e) {
+                                    this.$refs.waBody.focus();
+                                    this.$refs.waBody.select();
+                                    document.execCommand('copy');
+                                }
+                                this.copied = true;
+                                this.hint = 'Texto copiado.';
+                                setTimeout(() => { this.copied = false; }, 2500);
+                                return true;
+                            },
+                            async openWa() {
+                                const t = this.text();
+                                if (!t) return;
+                                const encoded = encodeURIComponent(t);
+                                if (encoded.length <= this.maxEncoded) {
+                                    window.open(this.waBase + '?text=' + encoded, '_blank', 'noopener,noreferrer');
+                                    this.hint = '';
+                                    return;
+                                }
+                                await this.copy();
+                                this.hint = 'Mensagem muito longa para a URL: texto copiado. No WhatsApp, cole com Ctrl+V.';
+                                window.open(this.waBase, '_blank', 'noopener,noreferrer');
+                            }
+                        }"
+                    >
                         <label class="text-xs font-semibold text-slate-500">Texto</label>
                         <textarea
                             x-ref="waBody"
@@ -84,18 +126,21 @@
                             rows="14"
                             class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-950"
                         ></textarea>
-                        <p class="mt-1 text-xs text-slate-500">No WhatsApp, *texto* fica em negrito. Use emoji comuns; evite letras “especiais” (fraktur), que quebram ao colar.</p>
+                        <p class="mt-1 text-xs text-slate-500">No WhatsApp, <span class="font-semibold">*texto*</span> fica em negrito. O botão usa a API oficial (<span class="font-mono">api.whatsapp.com</span>), não <span class="font-mono">wa.me</span>, para os emoji não virarem losango na URL.</p>
+                        <p x-show="hint" x-text="hint" class="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300" x-cloak></p>
 
                         <div class="mt-3 flex flex-wrap gap-2">
                             <button
                                 type="button"
-                                class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                                class="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
                                 @click="copy()"
-                            >Copiar</button>
+                            >
+                                <span x-text="copied ? 'Copiado' : 'Copiar'"></span>
+                            </button>
 
                             <button
                                 type="button"
-                                class="inline-flex items-center rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-700"
+                                class="inline-flex min-h-11 items-center rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-700"
                                 @click="openWa()"
                             >Abrir no WhatsApp</button>
                         </div>

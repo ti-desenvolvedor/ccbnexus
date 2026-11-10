@@ -22,7 +22,12 @@ Route::middleware('guest')->group(function () {
         ->middleware('throttle:30,1')
         ->name('login.captcha');
 
+    Volt::route('two-factor-challenge', 'pages.auth.two-factor-challenge')
+        ->middleware('throttle:20,1')
+        ->name('two-factor.challenge');
+
     Volt::route('forgot-password', 'pages.auth.forgot-password')
+        ->middleware('throttle:10,1')
         ->name('password.request');
 });
 

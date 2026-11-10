@@ -29,5 +29,7 @@
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="HOLIDAY_SYNC_DRIVER" value="catalog"/>
+        <!-- 2FA obrigatório é coberto em TwoFactorAuthenticationTest; aqui não redireciona personas de outros testes. -->
+        <env name="NEXUS_2FA_ENFORCE" value="false"/>
     </php>
 </phpunit>

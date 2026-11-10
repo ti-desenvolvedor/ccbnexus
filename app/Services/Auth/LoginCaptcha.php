@@ -7,12 +7,31 @@ use Illuminate\Support\Str;
 
 class LoginCaptcha
 {
+    public const NAMESPACES = ['login', 'access_request'];
+
+    public function __construct(private string $namespace = 'login')
+    {
+        if (! in_array($this->namespace, self::NAMESPACES, true)) {
+            throw new \InvalidArgumentException('Captcha namespace inválido.');
+        }
+    }
+
+    public static function for(string $namespace): self
+    {
+        return new self($namespace);
+    }
+
     public function issue(): void
     {
         session([
-            'login.captcha' => encrypt($this->code()),
-            'login.captcha_stamp' => Str::random(12),
+            $this->codeKey() => encrypt($this->code()),
+            $this->stampKey() => Str::random(12),
         ]);
+    }
+
+    public function forget(): void
+    {
+        session()->forget([$this->codeKey(), $this->stampKey()]);
     }
 
     public function matches(string $input): bool
@@ -40,12 +59,22 @@ class LoginCaptcha
 
     public function stamp(): string
     {
-        return (string) session('login.captcha_stamp', '');
+        return (string) session($this->stampKey(), '');
+    }
+
+    private function codeKey(): string
+    {
+        return $this->namespace.'.captcha';
+    }
+
+    private function stampKey(): string
+    {
+        return $this->namespace.'.captcha_stamp';
     }
 
     private function currentCode(): ?string
     {
-        $stored = session('login.captcha');
+        $stored = session($this->codeKey());
 
         if (! is_string($stored) || $stored === '') {
             return null;

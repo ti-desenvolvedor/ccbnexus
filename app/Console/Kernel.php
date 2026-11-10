@@ -14,6 +14,13 @@ class Kernel extends ConsoleKernel
     {
         $schedule->command('nexus:event-reminders')->dailyAt('07:00');
         $schedule->command('nexus:sync-holidays')->monthlyOn(1, '06:15');
+        $schedule->command('activitylog:clean', ['--force'])->weeklyOn(0, '04:00');
+
+        if (config('nexus.backup.enabled')) {
+            $schedule->command('backup:clean')->dailyAt('01:30');
+            $schedule->command('backup:run')->dailyAt('02:00')->withoutOverlapping();
+            $schedule->command('backup:monitor')->dailyAt('03:00');
+        }
     }
 
     /**

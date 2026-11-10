@@ -32,14 +32,13 @@ class DevAdminUserSeeder extends Seeder
         $resetPassword = (bool) config('nexus.reset_admin_password', false);
 
         if ($user === null) {
-            $user = User::query()->create([
+            $user = new User([
                 'email' => $email,
                 'name' => 'Thomas Gonçalves',
                 ...PasswordStrength::stored($password),
-                'email_verified_at' => now(),
                 'regional_id' => $regional?->id,
             ]);
-            $user->forceFill(['is_super_admin' => true])->save();
+            $user->forceFill(['email_verified_at' => now(), 'is_super_admin' => true])->save();
         } else {
             $payload = [
                 'name' => 'Thomas Gonçalves',

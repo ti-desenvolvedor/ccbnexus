@@ -6,6 +6,7 @@ use App\Models\Administration;
 use App\Models\PrayerHouse;
 use App\Models\Regional;
 use App\Models\User;
+use App\Rules\SafeEmail;
 use App\Support\PasswordStrength;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\Rule;
@@ -87,7 +88,7 @@ class UserForm extends Component
 
         $rules = [
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->user?->id)],
+            'email' => ['required', 'string', 'lowercase', 'email', new SafeEmail, 'max:255', Rule::unique('users', 'email')->ignore($this->user?->id)],
             'phone' => ['nullable', 'string', 'max:40'],
             'regional_id' => ['nullable', 'exists:regionals,id'],
             'administration_id' => ['nullable', 'exists:administrations,id'],
@@ -156,8 +157,8 @@ class UserForm extends Component
             session()->flash('status', __('Utilizador atualizado.'));
         } else {
             $payload = array_merge($payload, PasswordStrength::stored($data['password']));
-            $payload['email_verified_at'] = now();
-            $new = User::query()->create($payload);
+            $new = new User($payload);
+            $new->forceFill(['email_verified_at' => now()])->save();
             if ($auth->isSuperAdmin()) {
                 $new->forceFill(['is_super_admin' => $wantSuper])->save();
             }

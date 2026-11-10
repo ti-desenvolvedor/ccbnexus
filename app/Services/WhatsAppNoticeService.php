@@ -21,11 +21,10 @@ class WhatsAppNoticeService
     {
         return DB::transaction(function () use ($event, $template, $overrides) {
             $event->loadMissing('whatsappGroups');
-            $body = $this->renderer->renderForEvent($event, $template, $overrides);
-            $routing = $this->routingFooter($event);
-            if ($routing !== '' && ! str_contains($body, $routing)) {
-                $body = trim($body)."\n\n".$routing;
-            }
+            // O destino (grupos) fica só na UI — não entra no texto colado no WhatsApp.
+            $body = $this->stripInternalRouting(
+                $this->renderer->renderForEvent($event, $template, $overrides)
+            );
 
             return WhatsAppNotice::query()->create([
                 'event_id' => $event->id,
@@ -55,20 +54,24 @@ class WhatsAppNoticeService
             ->all();
     }
 
-    protected function routingFooter(Event $event): string
+    /**
+     * Remove o rodapé interno legado "[Enviar para: …]" do texto do aviso.
+     * Esse destino é orientação ao operador, não parte da mensagem aos irmãos.
+     */
+    public function stripInternalRouting(string $body): string
     {
-        $names = $this->targetGroupNames($event);
-        if ($names === []) {
-            return '';
-        }
+        $cleaned = preg_replace('/\n*\[Enviar para:[^\]]*\]\s*$/u', '', trim($body)) ?? trim($body);
+        // U+FFFD = emoji/UTF-8 quebrado (ex.: URL wa.me cortada ou coluna MySQL utf8).
+        $cleaned = str_replace("\u{FFFD}", '', $cleaned);
+        $cleaned = preg_replace('/\n{3,}/', "\n\n", $cleaned) ?? $cleaned;
 
-        return '[Enviar para: '.implode(', ', $names).']';
+        return trim($cleaned);
     }
 
     public function updateDraftText(WhatsAppNotice $notice, string $bodyFinal): WhatsAppNotice
     {
         $notice->update([
-            'body_final' => $bodyFinal,
+            'body_final' => $this->stripInternalRouting($bodyFinal),
         ]);
 
         return $notice->fresh();

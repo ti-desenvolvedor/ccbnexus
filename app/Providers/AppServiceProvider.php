@@ -8,6 +8,7 @@ use App\Services\Auth\ImpersonationService;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Spatie\Activitylog\Models\Activity;
@@ -34,12 +35,20 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->forceHttpsInProduction();
         $this->configurePublicStorageForSharedHosting();
         $this->ensureUploadDirectoriesExist();
         $this->configurePasswordDefaults();
         $this->app->singleton(UncompromisedVerifier::class, PwnedPasswordService::class);
         $this->usePlainPasswordResetMail();
         $this->tagActivityWhileImpersonating();
+    }
+
+    private function forceHttpsInProduction(): void
+    {
+        if ($this->app->isProduction() && str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
     }
 
     private function tagActivityWhileImpersonating(): void

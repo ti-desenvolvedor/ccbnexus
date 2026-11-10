@@ -5,6 +5,12 @@
 
     RewriteEngine On
 
+    # Producao: sempre HTTPS (local/homolog em http ficam de fora pelo host).
+    RewriteCond %{HTTP_HOST} ^ccb\.tinexus\.com\.br$ [NC]
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

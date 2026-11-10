@@ -29,6 +29,79 @@ return [
         'lock_seconds' => 900,
     ],
 
+    /*
+    | Cabeçalhos HTTP de segurança (App\Http\Middleware\SecurityHeaders).
+    | HSTS só sai em produção sob HTTPS. A CSP começa em Report-Only porque
+    | Livewire/Alpine precisam de 'unsafe-eval' e scripts inline; passe
+    | NEXUS_CSP_REPORT_ONLY=false só depois de validar no navegador.
+    */
+    'security' => [
+        'trusted_proxies' => env('TRUSTED_PROXIES', '*'),
+        /*
+        | Alertas por e-mail (e log warning) em: login bloqueado, personificação,
+        | super-admin concedido, papel alto atribuído, 2FA desativado/bloqueado.
+        | Sem e-mails configurados, só fica o log.
+        */
+        'alerts' => [
+            'emails' => env('NEXUS_SECURITY_ALERT_EMAILS', ''),
+            'dedup_minutes' => 15,
+            'high_roles' => ['Administrador'],
+            'activity_events' => [
+                'impersonation_started' => 'Personificação iniciada',
+                'two_factor_disabled' => 'Verificação em duas etapas desativada',
+                'two_factor_challenge_locked' => 'Login bloqueado por códigos 2FA errados',
+            ],
+        ],
+        'headers' => [
+            'hsts_max_age' => (int) env('NEXUS_HSTS_MAX_AGE', 31536000),
+            'csp_report_only' => (bool) env('NEXUS_CSP_REPORT_ONLY', true),
+            'csp' => implode('; ', [
+                "default-src 'self'",
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+                "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
+                "font-src 'self' https://fonts.bunny.net data:",
+                "img-src 'self' data: blob:",
+                "connect-src 'self'",
+                "frame-ancestors 'self'",
+                "base-uri 'self'",
+                "form-action 'self'",
+                "object-src 'none'",
+            ]),
+        ],
+    ],
+
+    /*
+    | Backup diário (spatie/laravel-backup) via scheduler. Exige o cron
+    | "* * * * * php artisan schedule:run" no servidor. Cópia fora do servidor:
+    | BACKUP_DISKS=backups,s3 (disco S3 compatível) ou baixar storage/app/backups.
+    */
+    'backup' => [
+        'enabled' => (bool) env('BACKUP_ENABLED', false),
+    ],
+
+    /*
+    | Pedido de acesso público: por IP, a partir de captcha_after envios na
+    | última hora pede o código da imagem; em max_per_hour recusa.
+    */
+    'access_request' => [
+        'captcha_after' => 2,
+        'max_per_hour' => 6,
+    ],
+
+    /*
+    | Verificação em duas etapas (TOTP). Super-admin e quem tem alguma das
+    | permissões abaixo (global ou por papel escopado) é obrigado a ativar;
+    | os demais podem ativar no perfil.
+    */
+    'two_factor' => [
+        'enforce' => (bool) env('NEXUS_2FA_ENFORCE', true),
+        'required_permissions' => ['personificar_usuario', 'aprovar_acesso', 'gerenciar_usuarios'],
+        'issuer' => env('NEXUS_2FA_ISSUER', 'CCB Nexus'),
+        'recovery_codes' => 8,
+        'challenge_ttl_minutes' => 5,
+        'max_challenge_attempts' => 5,
+    ],
+
     'profile_photo' => [
         'max_kb' => 2048,
         'disk' => 'public',

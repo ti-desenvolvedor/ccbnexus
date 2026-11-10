@@ -124,8 +124,20 @@ class CcbReferenceDataSeeder extends Seeder
             );
         }
 
-        // Formatação WhatsApp: *negrito*, _itálico_. Sem letras fraktur/matemáticas
-        // (quebram no app). Emoji BMP comuns (📝📍⏰) copiam bem.
+        // Formatação WhatsApp: *negrito* + emoji via \u{...} (UTF-8 estável no Windows).
+        // Sem letras fraktur/matemáticas. Destino dos grupos fica só na UI.
+        $memo = "\u{1F4DD}";   // 📝
+        $pin = "\u{1F4CD}";    // 📍
+        $tie = "\u{1F454}";    // 👔
+        $cal = "\u{1F4C5}";    // 📅
+        $clock = "\u{23F0}";   // ⏰
+        $push = "\u{1F4CC}";   // 📌
+        $shirt = "\u{1F455}";  // 👕
+        $link = "\u{1F517}";   // 🔗
+        $stop = "\u{26D4}";    // ⛔
+        $date = "\u{1F4C6}";   // 📆
+        $nine = "\u{1F558}";   // 🕘
+
         $waTemplates = [
             [
                 'name' => 'WhatsApp: Reunião local (padrão)',
@@ -136,16 +148,16 @@ class CcbReferenceDataSeeder extends Seeder
                     '-------------------------------------',
                     'A Paz de Deus! Amém!',
                     '',
-                    '📝 *COMUNICADO!*',
+                    $memo.' *COMUNICADO!*',
                     '',
                     '*{event_title}*',
                     '',
                     'Próxima *{weekday}*, dia *{date}*, às *{time}*',
-                    '📍 Local: *{location}*',
+                    $pin.' Local: *{location}*',
                     '',
                     '{audience_text}',
                     '',
-                    '👔 Traje: *{dress_code}*',
+                    $tie.' Traje: *{dress_code}*',
                     '',
                     '{notes}',
                     '',
@@ -157,17 +169,17 @@ class CcbReferenceDataSeeder extends Seeder
                 'slug' => 'wa-hibrido',
                 'is_default' => false,
                 'body' => implode("\n", [
-                    '⛔ *A Paz de Deus.*',
+                    $stop.' *A Paz de Deus.*',
                     '',
                     'Segue informe de *{event_title}*.',
                     '',
-                    '📅 Data: *{date}*',
-                    '⏰ Hora: *{time}*',
+                    $cal.' *Data:* {date}',
+                    $clock.' *Hora:* {time}',
                     '',
-                    '📌 *Atentar para o local de realização:*',
+                    $push.' *Atentar para o local de realização:*',
                     '{location_hybrid}',
                     '',
-                    '👔 Traje: *{dress_code}*',
+                    $tie.' Traje: *{dress_code}*',
                     '',
                     '{notes}',
                     '',
@@ -179,14 +191,14 @@ class CcbReferenceDataSeeder extends Seeder
                 'slug' => 'wa-lembrete-link',
                 'is_default' => false,
                 'body' => implode("\n", [
-                    '⛔ *{event_title}*',
+                    $stop.' *{event_title}*',
                     '',
                     'Prezados irmãos(ãs), A Paz de Deus!',
                     '',
                     '*LEMBRETE*',
                     '{notes}',
                     '',
-                    'Link: {link}',
+                    $link.' *Link:* {link}',
                     '',
                     '{signature}',
                 ]),
@@ -200,12 +212,12 @@ class CcbReferenceDataSeeder extends Seeder
                     '',
                     '{notes}',
                     '',
-                    '📆 Data: *{date}*',
-                    '🕘 Horário: *{time}*',
-                    '📍 Local: *{location}*',
-                    '👕 Traje: *{dress_code}*',
+                    $date.' *Data:* {date}',
+                    $nine.' *Horário:* {time}',
+                    $pin.' Local: *{location}*',
+                    $shirt.' Traje: *{dress_code}*',
                     '',
-                    '🔗 Confirme sua participação pelo link:',
+                    $link.' *Confirme sua participação pelo link:*',
                     '{link}',
                     '',
                     '{signature}',

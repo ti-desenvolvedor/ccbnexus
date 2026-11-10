@@ -127,13 +127,13 @@ class SeedEmbuAgendaCommand extends Command
         $resetPassword = ! $this->option('no-reset-admin-password');
 
         if ($user === null) {
-            $user = User::query()->create([
+            $user = new User([
                 'name' => 'Thomas Gonçalves',
                 'email' => $email,
                 ...PasswordStrength::stored($password),
-                'email_verified_at' => now(),
                 'regional_id' => $embuRegionalId,
             ]);
+            $user->forceFill(['email_verified_at' => now()])->save();
             User::query()->whereKey($user->id)->update(['is_super_admin' => true]);
             $this->info("Admin criado: {$email} (senha = INITIAL_ADMIN_PASSWORD do .env).");
         } else {
