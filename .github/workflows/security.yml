@@ -12,10 +12,10 @@ permissions:
 
 jobs:
   dependencias:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: PHP
         uses: shivammathur/setup-php@v2
@@ -29,16 +29,16 @@ jobs:
       - name: Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: npm audit (produção)
         run: npm audit --omit=dev --audit-level=high
 
   segredos:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -48,12 +48,12 @@ jobs:
           ./gitleaks git --config .gitleaks.toml --redact --exit-code 1 .
 
   sast:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     container:
       image: semgrep/semgrep:1.182.0
     steps:
       - name: Código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Semgrep
         run: semgrep scan --config=p/php --config=p/secrets --error --quiet

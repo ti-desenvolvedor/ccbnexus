@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\Audience;
 use App\Models\EventRoleTemplate;
 use App\Models\EventType;
 use App\Models\NotificationRuleTemplate;
@@ -99,23 +98,6 @@ class CcbReferenceDataSeeder extends Seeder
         foreach ($notificationRules as $row) {
             NotificationRuleTemplate::query()->updateOrCreate(
                 ['days_before' => $row['days_before']],
-                [
-                    'name' => $row['name'],
-                    'is_active' => true,
-                    'sort_order' => $row['sort_order'],
-                ],
-            );
-        }
-
-        $audiences = [
-            ['name' => 'Membros', 'slug' => 'membros', 'sort_order' => 10],
-            ['name' => 'Visitantes', 'slug' => 'visitantes', 'sort_order' => 20],
-            ['name' => 'Jovens', 'slug' => 'jovens', 'sort_order' => 30],
-        ];
-
-        foreach ($audiences as $row) {
-            Audience::query()->updateOrCreate(
-                ['slug' => $row['slug']],
                 [
                     'name' => $row['name'],
                     'is_active' => true,

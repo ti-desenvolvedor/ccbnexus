@@ -142,10 +142,11 @@ class User extends Authenticatable implements MustVerifyEmail
             return null;
         }
 
-        $url = Storage::disk('public')->url($this->profile_photo_path);
+        // Caminho raiz-relativo: sobrevive a APP_URL desalinhado (ex.: .env com URL de prod no Herd local).
+        $path = '/storage/'.ltrim((string) $this->profile_photo_path, '/');
         $version = $this->updated_at?->timestamp ?? time();
 
-        return $url.(str_contains($url, '?') ? '&' : '?').'v='.$version;
+        return $path.'?v='.$version;
     }
 
     public function resolvedListPerPage(): int

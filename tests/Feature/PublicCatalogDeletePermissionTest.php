@@ -20,14 +20,14 @@ class PublicCatalogDeletePermissionTest extends TestCase
     {
         $this->seed(RolesAndPermissionsSeeder::class);
 
-        $user = User::factory()->create();
-        $user->givePermissionTo('gerenciar_avisos');
-
         $regional = Regional::query()->create([
             'name' => 'R',
             'slug' => 'r-del',
             'is_active' => true,
         ]);
+
+        $user = User::factory()->create(['regional_id' => $regional->id]);
+        $user->givePermissionTo('gerenciar_avisos');
 
         $department = PublicDepartment::query()->create([
             'scope' => PublicDepartment::SCOPE_REGIONAL,
@@ -42,18 +42,49 @@ class PublicCatalogDeletePermissionTest extends TestCase
         $this->assertFalse($user->can('delete', $department));
     }
 
-    public function test_user_with_delete_permission_can_remove_position(): void
+    public function test_user_from_another_regional_cannot_update_or_delete_catalog_items(): void
     {
         $this->seed(RolesAndPermissionsSeeder::class);
 
-        $user = User::factory()->create();
-        $user->givePermissionTo('excluir_catalogo_publico');
+        $owner = Regional::query()->create(['name' => 'Dona', 'slug' => 'dona-del', 'is_active' => true]);
+        $other = Regional::query()->create(['name' => 'Outra', 'slug' => 'outra-del', 'is_active' => true]);
+
+        $user = User::factory()->create(['regional_id' => $other->id]);
+        $user->givePermissionTo(['gerenciar_avisos', 'excluir_catalogo_publico']);
+
+        $department = PublicDepartment::query()->create([
+            'scope' => PublicDepartment::SCOPE_REGIONAL,
+            'regional_id' => $owner->id,
+            'name' => 'Alheio',
+            'slug' => 'alheio-del',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+        $position = PublicPosition::query()->create([
+            'public_department_id' => $department->id,
+            'name' => 'Cargo alheio',
+            'slug' => 'cargo-alheio',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        $this->assertFalse($user->can('update', $department));
+        $this->assertFalse($user->can('delete', $department));
+        $this->assertFalse($user->can('delete', $position));
+    }
+
+    public function test_user_with_delete_permission_can_remove_position(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
 
         $regional = Regional::query()->create([
             'name' => 'R2',
             'slug' => 'r2-del',
             'is_active' => true,
         ]);
+
+        $user = User::factory()->create(['regional_id' => $regional->id]);
+        $user->givePermissionTo('excluir_catalogo_publico');
 
         $department = PublicDepartment::query()->create([
             'scope' => PublicDepartment::SCOPE_REGIONAL,

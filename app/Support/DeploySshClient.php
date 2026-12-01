@@ -93,10 +93,36 @@ final class DeploySshClient
         );
 
         return sprintf(
-            'cd %s && %s artisan %s',
+            'cd %s && %s artisan %s 2>&1',
             $this->shellQuote($this->laravelPath()),
             $this->shellQuote($this->phpCli),
             implode(' ', $quoted),
+        );
+    }
+
+    /**
+     * `composer install` na pasta laravel, rodando o Composer com o PHP do projeto (o php padrao da hospedagem e antigo).
+     * Sem $force, so instala quando o composer.lock mudou desde a ultima instalacao (ou quando nao ha vendor).
+     */
+    public function composerShell(bool $force = false): string
+    {
+        $hash = "md5sum composer.lock | cut -d' ' -f1";
+        // O marcador so e gravado se o composer terminar sem erro.
+        $install = sprintf(
+            'LOG=$(mktemp); %s /usr/local/bin/composer install --no-dev --optimize-autoloader --no-interaction --no-progress > "$LOG" 2>&1; RC=$?; tail -n 25 "$LOG"; rm -f "$LOG"; if [ "$RC" -eq 0 ]; then %s > vendor/.lock-hash; else echo "composer: FALHOU (codigo $RC)"; fi',
+            $this->shellQuote($this->phpCli),
+            $hash,
+        );
+
+        if ($force) {
+            return sprintf('cd %s && %s', $this->shellQuote($this->laravelPath()), $install);
+        }
+
+        return sprintf(
+            'cd %s && if [ -f vendor/autoload.php ] && [ "$(%s)" = "$(cat vendor/.lock-hash 2>/dev/null)" ]; then echo "composer: composer.lock sem mudancas, nada a instalar."; else echo "composer: instalando dependencias..."; %s; fi',
+            $this->shellQuote($this->laravelPath()),
+            $hash,
+            $install,
         );
     }
 
@@ -127,7 +153,16 @@ final class DeploySshClient
             throw new RuntimeException('Falha ao executar SSH'.($errors !== '' ? ': '.$errors : '.'));
         }
 
-        return rtrim($output);
+        $text = rtrim($output);
+        $status = $ssh->getExitStatus();
+
+        if ($status !== null && $status !== 0) {
+            throw new RuntimeException(
+                'Comando remoto terminou com exit '.$status.($text !== '' ? ":\n".$text : '.')
+            );
+        }
+
+        return $text;
     }
 
     public function disconnect(): void

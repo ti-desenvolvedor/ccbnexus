@@ -52,6 +52,8 @@ class ProfileTest extends TestCase
         $user->refresh();
         $this->assertTrue($user->hasProfilePhoto());
         Storage::disk('public')->assertExists($user->profile_photo_path);
+        $this->assertStringStartsWith('/storage/profile-photos/'.$user->id.'/', (string) $user->profilePhotoUrl());
+        $this->assertStringContainsString('?v=', (string) $user->profilePhotoUrl());
 
         Livewire::test(UpdateProfilePhoto::class)
             ->call('removePhoto')
@@ -60,6 +62,7 @@ class ProfileTest extends TestCase
         $user->refresh();
         $this->assertNull($user->profile_photo_path);
         $this->assertFalse($user->hasProfilePhoto());
+        $this->assertNull($user->profilePhotoUrl());
     }
 
     public function test_user_can_save_custom_list_per_page_preference(): void

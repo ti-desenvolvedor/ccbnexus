@@ -9,7 +9,7 @@ use Throwable;
 class RunSshDeployCommand extends Command
 {
     protected $signature = 'ssh:run
-    {preset? : Preset (ping|optimize|migrate|seed|about|backup|down|up) ou deixe vazio com --cmd}
+    {preset? : Preset (ping|composer|composer-force|optimize|migrate|seed|about|backup|down|up) ou deixe vazio com --cmd}
     {--cmd= : Comando shell remoto livre (ex: "ls -la")}
     {--artisan=* : Argumentos artisan remotos (ex: --artisan=route:list)}
     {--dry-run : So mostra o comando, nao executa}
@@ -83,7 +83,10 @@ class RunSshDeployCommand extends Command
             $this->line('  php artisan ssh:run --artisan=route:list');
             $this->line('  php artisan ssh:run --cmd="ls -la ~/domains/ccb.tinexus.com.br/laravel"');
             $this->newLine();
-            $this->line('Deploy com manutencao: php artisan ftp:push --delta --remote');
+            $this->line('  php artisan ssh:run composer         (so instala se o composer.lock mudou)');
+            $this->line('  php artisan ssh:run composer-force   (instala sempre)');
+            $this->newLine();
+            $this->line('Deploy completo (manutencao, so o que mudou, composer se precisar, optimize): php artisan deploy');
 
             return self::SUCCESS;
         }
@@ -113,7 +116,7 @@ class RunSshDeployCommand extends Command
                     $this->line($output);
                 }
                 // Artisan remoto costuma imprimir "ERROR" sem falhar o canal SSH.
-                if (preg_match('/\bERROR\b/i', $output) === 1) {
+                if (preg_match('/\bERROR\b/i', $output) === 1 || str_contains($output, 'composer: FALHOU')) {
                     $failed = true;
                 }
             }
@@ -157,9 +160,17 @@ class RunSshDeployCommand extends Command
             return ['echo SSH_OK && hostname && '.$client->phpCli().' -v'];
         }
 
+        if ($preset === 'composer') {
+            return [$client->composerShell()];
+        }
+
+        if ($preset === 'composer-force') {
+            return [$client->composerShell(force: true)];
+        }
+
         if (! array_key_exists($preset, self::PRESETS)) {
             throw new \InvalidArgumentException(
-                'Preset desconhecido: '.$preset.'. Use: '.implode(', ', array_keys(self::PRESETS)).' ou --cmd / --artisan.'
+                'Preset desconhecido: '.$preset.'. Use: composer, composer-force, '.implode(', ', array_keys(self::PRESETS)).' ou --cmd / --artisan.'
             );
         }
 

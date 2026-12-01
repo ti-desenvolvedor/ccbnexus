@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Concerns;
 
-use App\Models\Audience;
 use App\Models\PublicDepartment;
 use App\Models\PublicGroup;
 use App\Models\PublicPosition;
@@ -54,26 +53,6 @@ trait DeletesPublicCatalogItems
         try {
             $deleter->deleteSubgroup($subgroup);
             session()->flash('status', __('Subgrupo excluído.'));
-        } catch (ValidationException $e) {
-            $this->deleteError = $e->validator->errors()->first('delete');
-        }
-    }
-
-    public function deleteAudience(int $id): void
-    {
-        $this->deleteError = null;
-        $audience = Audience::query()->findOrFail($id);
-        $this->authorize('delete', $audience);
-
-        try {
-            if ($audience->events()->exists()) {
-                throw ValidationException::withMessages([
-                    'delete' => __('Não é possível excluir: esta audiência está ligada a eventos.'),
-                ]);
-            }
-
-            $audience->delete();
-            session()->flash('status', __('Audiência excluída.'));
         } catch (ValidationException $e) {
             $this->deleteError = $e->validator->errors()->first('delete');
         }

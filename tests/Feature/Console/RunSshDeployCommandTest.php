@@ -12,7 +12,7 @@ class RunSshDeployCommandTest extends TestCase
         $this->artisan('ssh:run')
             ->expectsOutputToContain('php artisan ssh:run optimize')
             ->expectsOutputToContain('php artisan ssh:run down')
-            ->expectsOutputToContain('ftp:push --delta --remote')
+            ->expectsOutputToContain('php artisan deploy')
             ->assertSuccessful();
     }
 

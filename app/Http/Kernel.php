@@ -7,6 +7,7 @@ use App\Http\Middleware\EncryptCookies;
 use App\Http\Middleware\EnsureNexusOrganizationalContext;
 use App\Http\Middleware\EnsureTwoFactorEnrolled;
 use App\Http\Middleware\HydrateOrganizationalContext;
+use App\Http\Middleware\NoCacheOnServiceUnavailable;
 use App\Http\Middleware\PreventRequestsDuringMaintenance;
 use App\Http\Middleware\RedirectIfAuthenticated;
 use App\Http\Middleware\SecurityHeaders;
@@ -41,6 +42,8 @@ class Kernel extends HttpKernel
      * @var array<int, class-string|string>
      */
     protected $middleware = [
+        // Externo ao PreventRequestsDuringMaintenance: precisa ver a resposta 503 para marcar como no-store.
+        NoCacheOnServiceUnavailable::class,
         TrustHosts::class,
         TrustProxies::class,
         SecurityHeaders::class,

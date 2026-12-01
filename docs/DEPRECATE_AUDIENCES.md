@@ -22,3 +22,11 @@ com pivot `event_public_position`.
 - [ ] Parar de seedar novos audiences planos
 - [ ] Script opcional: mapear audience legado → public_group/position 1:1
 - [ ] Remover rotas/CRUD legado após um ciclo de release
+
+## Estado em 2026-11-12
+
+- Prod: linhas de `audiences` apagadas (backup em `audiences_bak_20261112`); pivots vazios.
+- Código: removidos menu, rotas `agenda.audiences.*`, CRUD Livewire (`AudienceList`/`AudienceForm`), `AudiencePolicy`, model `Audience`, `Event::audiences()`, sync em `EventService` e seed de audiências.
+- Mantidas (sem uso no código): tabelas `audiences` e `audience_event`. Remover numa migração própria, só depois de validar prod e de apagar `audiences_bak_20261112`.
+- Regressão: `SidebarNavigationTest` garante menu e rota ausentes.
+

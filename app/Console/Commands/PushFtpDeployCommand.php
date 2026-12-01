@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\DeployProgress;
 use App\Support\FtpCurlUploader;
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
@@ -20,11 +21,22 @@ class PushFtpDeployCommand extends Command
                             {--skip-vendor : Nao envia laravel/vendor (use se vendor ja estiver no servidor)}
                             {--only= : Prefixo relativo a enviar (ex: laravel/app ou public_html/build)}
                             {--concurrency= : Uploads paralelos (1-16; padrao DEPLOY_FTP_CONCURRENCY)}
+                            {--remote-composer : Nao envia vendor; no servidor roda composer install --no-dev --optimize-autoloader so se o composer.lock mudou, e depois o optimize}
                             {--remote : Apos o upload, roda migrate --force, nexus:seed-catalog e optimize via SSH}
                             {--remote-migrate : Alias de --remote (migrate + seed + optimize via SSH)}
                             {--no-maintenance : Nao coloca o site em manutencao durante o envio}';
 
     protected $description = 'Envia o pacote FTP (laravel/ + public_html/) para a Hostinger via FTPS/cURL.';
+
+    /** Cronômetro do deploy (microtime monotônico local), publicado na página de manutenção. */
+    private float $clockStart = 0.0;
+
+    private ?string $clockStep = null;
+
+    private float $clockStepStart = 0.0;
+
+    /** @var array<string, int> */
+    private array $stepDurations = [];
 
     public function handle(Filesystem $files): int
     {
@@ -110,64 +122,298 @@ class PushFtpDeployCommand extends Command
         }
 
         $maintenanceOn = false;
+        $completed = false;
         $exitCode = self::SUCCESS;
+        $progressPath = storage_path('app/'.DeployProgress::PUBLIC_PATH);
+        $originalPlan = $plan;
+        $lastProgressPublish = 0.0;
+        $deployStartedAt = now()->toIso8601String();
+        $uploadStartedAt = microtime(true);
+        $this->clockStart = microtime(true);
+        $this->clockStep = null;
+        $this->stepDurations = [];
 
         try {
+            // Sobe a view 503 antes do `artisan down` para a página já mostrar o andamento.
+            [$plan, $bootstrapFailed] = $this->uploadMaintenanceBootstrap($uploader, $plan);
+            $totalFiles = count($plan);
+
+            $this->publishDeployProgress($uploader, $progressPath, 0, $totalFiles, 'starting', [
+                'started_at' => $deployStartedAt,
+                'activity' => 'Página de manutenção pronta · ativando modo offline…',
+                'phase' => 'prepare',
+                'eta_seconds' => 30,
+            ]);
+
             if (! $this->option('no-maintenance')) {
+                $this->publishDeployProgress($uploader, $progressPath, 0, $totalFiles, 'starting', [
+                    'started_at' => $deployStartedAt,
+                    'activity' => 'SSH: artisan down — entrando em manutenção…',
+                    'phase' => 'prepare',
+                    'eta_seconds' => 25,
+                ]);
                 $maintenanceOn = $this->enterMaintenance();
             }
 
-            $bar = $this->output->createProgressBar(count($plan));
-            $bar->start();
+            $this->publishDeployProgress($uploader, $progressPath, 0, $totalFiles, 'uploading', [
+                'started_at' => $deployStartedAt,
+                'activity' => $totalFiles > 0
+                    ? "Iniciando envio de {$totalFiles} arquivos…"
+                    : 'Nenhum arquivo restante para enviar',
+                'phase' => 'upload',
+            ]);
 
-            $failed = $uploader->uploadMany(
-                $plan,
-                $concurrency,
-                function () use ($bar): void {
-                    $bar->advance();
-                },
-            );
+            $bar = $this->output->createProgressBar($totalFiles);
+            $bar->start();
+            $uploadStartedAt = microtime(true);
+
+            $failed = $bootstrapFailed;
+            if ($plan !== []) {
+                $uploadFailed = $uploader->uploadMany(
+                    $plan,
+                    $concurrency,
+                    function (int $done, int $total, ?string $remote = null) use (
+                        $bar,
+                        $uploader,
+                        $progressPath,
+                        &$lastProgressPublish,
+                        $deployStartedAt,
+                        &$uploadStartedAt,
+                    ): void {
+                        $bar->advance();
+
+                        $now = microtime(true);
+                        $shouldPublish = $done <= 5
+                            || $done === $total
+                            || ($now - $lastProgressPublish) >= 0.9;
+
+                        if (! $shouldPublish) {
+                            return;
+                        }
+
+                        $lastProgressPublish = $now;
+                        $eta = DeployProgress::estimateEtaSeconds($done, $total, $uploadStartedAt);
+                        $this->publishDeployProgress($uploader, $progressPath, $done, $total, 'uploading', [
+                            'started_at' => $deployStartedAt,
+                            'current_file' => $remote,
+                            'activity' => $remote
+                                ? 'Enviando '.DeployProgress::shortPath($remote)
+                                : "Enviando arquivo {$done} de {$total}",
+                            'eta_seconds' => $eta,
+                            'phase' => 'upload',
+                        ]);
+                    },
+                );
+                $failed = array_values(array_merge($failed, $uploadFailed));
+            }
 
             $bar->finish();
             $this->newLine(2);
 
             if ($failed !== []) {
-                $this->error('Falhas: '.count($failed).' / '.count($plan));
+                $this->error('Falhas: '.count($failed).' / '.count($originalPlan));
                 foreach (array_slice($failed, 0, 20) as $line) {
                     $this->line('  '.$line);
                 }
 
                 $exitCode = self::FAILURE;
+                $this->publishDeployProgress(
+                    $uploader,
+                    $progressPath,
+                    max(0, count($originalPlan) - count($failed)),
+                    max($totalFiles, 1),
+                    'uploading',
+                    [
+                        'started_at' => $deployStartedAt,
+                        'message' => 'Envio parcial — tentaremos de novo no próximo deploy.',
+                        'activity' => 'Falhas no FTP — veja o terminal do deploy',
+                    ],
+                );
             } else {
-                $this->info('Upload concluido: '.count($plan).' arquivos.');
+                $this->info('Upload concluido: '.count($originalPlan).' arquivos.');
+                $this->publishDeployProgress($uploader, $progressPath, $totalFiles, $totalFiles, 'finishing', [
+                    'started_at' => $deployStartedAt,
+                    'activity' => 'Upload OK · preparando comandos no servidor…',
+                    'eta_seconds' => 20,
+                    'phase' => 'finish',
+                ]);
 
-                if ($this->option('remote') || $this->option('remote-migrate')) {
-                    foreach (['migrate', 'seed', 'optimize'] as $preset) {
-                        $code = $this->call('ssh:run', ['preset' => $preset]);
-                        if ($code !== self::SUCCESS) {
-                            $exitCode = $code;
-                            break;
-                        }
-                    }
-                } else {
+                if ($this->option('remote') || $this->option('remote-migrate') || $this->option('remote-composer')) {
+                    $exitCode = $this->runRemoteSteps($uploader, $progressPath, $totalFiles, $deployStartedAt);
+                }
+
+                if ($exitCode === self::SUCCESS && ! $this->option('remote') && ! $this->option('remote-migrate') && ! $this->option('remote-composer')) {
                     $sshPath = rtrim((string) config('deploy.ssh_path', 'domains/ccb.tinexus.com.br'), '/');
                     $phpCli = (string) config('deploy.php_cli', '/opt/alt/php85/usr/bin/php');
-                    $this->line('No SSH (ou daqui: php artisan ftp:push --delta --remote):');
+                    $this->line('No SSH (ou daqui: php artisan ssh:run optimize):');
                     $this->line('  cd ~/'.$sshPath.'/laravel');
                     $this->line('  '.$phpCli.' artisan migrate --force');
                     $this->line('  '.$phpCli.' artisan nexus:seed-catalog');
                     $this->line('  '.$phpCli.' artisan optimize:clear');
                     $this->line('  '.$phpCli.' artisan optimize');
-                    $this->line('Atalho pos-upload: php artisan ftp:push --delta --remote');
+                    $this->line('Atalho: php artisan deploy (so o que mudou, composer so se precisar, manutencao e optimize)');
+                }
+
+                if ($exitCode === self::SUCCESS) {
+                    $this->publishDeployProgress($uploader, $progressPath, $totalFiles, $totalFiles, 'done', [
+                        'started_at' => $deployStartedAt,
+                        'activity' => 'Pronto · saindo da manutenção…',
+                        'eta_seconds' => 0,
+                        'phase' => 'live',
+                    ]);
                 }
             }
+            $completed = $exitCode === self::SUCCESS;
         } finally {
-            if ($maintenanceOn) {
+            if ($maintenanceOn && $completed) {
                 $this->leaveMaintenance();
+            } elseif ($maintenanceOn) {
+                // Envio ou passo remoto falhou: o site fica em manutencao em vez de mostrar uma versao quebrada.
+                $this->error('O envio nao terminou. O site CONTINUA EM MANUTENCAO. Corrija e rode o deploy de novo (ou, se quiser reabrir mesmo assim: php artisan ssh:run up).');
             }
         }
 
         return $exitCode;
+    }
+
+    /**
+     * Composer (só se o composer.lock mudou), migrate e optimize no servidor.
+     */
+    private function runRemoteSteps(FtpCurlUploader $uploader, string $progressPath, int $totalFiles, string $startedAt): int
+    {
+        $steps = [];
+
+        if ($this->option('remote-composer')) {
+            $steps[] = ['composer', 'SSH: composer install (só se o composer.lock mudou)'];
+        }
+
+        if ($this->option('remote') || $this->option('remote-migrate')) {
+            $steps[] = ['migrate', 'SSH: php artisan migrate --force'];
+            $steps[] = ['seed', 'SSH: php artisan nexus:seed-catalog'];
+        }
+
+        $steps[] = ['optimize', 'SSH: artisan optimize'];
+
+        $this->publishDeployProgress($uploader, $progressPath, $totalFiles, $totalFiles, 'finishing', [
+            'started_at' => $startedAt,
+            'activity' => 'Upload OK · preparando comandos no servidor…',
+            'eta_seconds' => 20,
+            'phase' => 'finish',
+        ]);
+
+        foreach ($steps as [$preset, $activity]) {
+            $this->publishDeployProgress($uploader, $progressPath, $totalFiles, $totalFiles, 'finishing', [
+                'started_at' => $startedAt,
+                'activity' => $activity,
+                'phase' => 'finish',
+            ]);
+
+            $code = $this->call('ssh:run', ['preset' => $preset]);
+            if ($code !== self::SUCCESS) {
+                return $code;
+            }
+        }
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    private function publishDeployProgress(
+        FtpCurlUploader $uploader,
+        string $localPath,
+        int $current,
+        int $total,
+        string $status,
+        array $context = [],
+    ): void {
+        $now = microtime(true);
+        if ($this->clockStart <= 0) {
+            $this->clockStart = $now;
+        }
+
+        $step = DeployProgress::statusToStep($status);
+        if ($step !== $this->clockStep) {
+            if ($this->clockStep !== null) {
+                $this->stepDurations[$this->clockStep] = (int) round(($now - $this->clockStepStart) * 1000);
+            }
+            $this->clockStep = $step;
+            $this->clockStepStart = $now;
+        }
+
+        $context += [
+            'elapsed_ms' => (int) round(($now - $this->clockStart) * 1000),
+            'step_started_ms' => (int) round(($this->clockStepStart - $this->clockStart) * 1000),
+            'step_durations' => $this->stepDurations,
+        ];
+
+        try {
+            DeployProgress::write($localPath, $current, $total, $status, $context);
+            $uploader->uploadFile($localPath, DeployProgress::REMOTE_PATH);
+        } catch (Throwable $e) {
+            $this->warn('Nao foi possivel publicar o progresso na pagina de manutencao: '.$e->getMessage());
+        }
+    }
+
+    /**
+     * Envia a view 503 + dependências antes do `artisan down`.
+     *
+     * @param  list<array{local: string, remote: string}>  $plan
+     * @return array{0: list<array{local: string, remote: string}>, 1: list<string>}
+     */
+    private function uploadMaintenanceBootstrap(FtpCurlUploader $uploader, array $plan): array
+    {
+        $priority = [
+            'laravel/app/Support/DeployProgress.php',
+            'laravel/resources/views/errors/503.blade.php',
+        ];
+
+        $bootstrap = [];
+        $rest = [];
+        $seen = [];
+
+        foreach ($plan as $item) {
+            $remote = $item['remote'];
+            if (in_array($remote, $priority, true)) {
+                $bootstrap[$remote] = $item;
+                $seen[$remote] = true;
+            } else {
+                $rest[] = $item;
+            }
+        }
+
+        $deployProgressLocal = base_path('app/Support/DeployProgress.php');
+        if (! isset($seen['laravel/app/Support/DeployProgress.php']) && is_file($deployProgressLocal)) {
+            $bootstrap['laravel/app/Support/DeployProgress.php'] = [
+                'local' => $deployProgressLocal,
+                'remote' => 'laravel/app/Support/DeployProgress.php',
+            ];
+        }
+
+        $maintenanceViewLocal = base_path('resources/views/errors/503.blade.php');
+        if (! isset($seen['laravel/resources/views/errors/503.blade.php']) && is_file($maintenanceViewLocal)) {
+            $bootstrap['laravel/resources/views/errors/503.blade.php'] = [
+                'local' => $maintenanceViewLocal,
+                'remote' => 'laravel/resources/views/errors/503.blade.php',
+            ];
+        }
+
+        $ordered = [];
+        foreach ($priority as $remote) {
+            if (isset($bootstrap[$remote])) {
+                $ordered[] = $bootstrap[$remote];
+            }
+        }
+
+        if ($ordered === []) {
+            return [$plan, []];
+        }
+
+        $this->info('Enviando pagina de manutencao + DeployProgress antes do artisan down...');
+        $failed = $uploader->uploadMany($ordered, 1);
+
+        return [$rest, $failed];
     }
 
     private function enterMaintenance(): bool
@@ -217,7 +463,7 @@ class PushFtpDeployCommand extends Command
     {
         $only = trim((string) $this->option('only'));
         $only = $only !== '' ? str_replace('\\', '/', ltrim($only, '/')) : null;
-        $skipVendor = (bool) $this->option('skip-vendor');
+        $skipVendor = (bool) $this->option('skip-vendor') || (bool) $this->option('remote-composer');
         $plan = [];
 
         $iterator = new RecursiveIteratorIterator(
@@ -234,7 +480,13 @@ class PushFtpDeployCommand extends Command
             $absolute = $file->getPathname();
             $relative = str_replace('\\', '/', substr($absolute, strlen($destination) + 1));
 
-            if ($relative === 'LEIA-ME.txt') {
+            if ($relative === 'LEIA-ME.txt' || $relative === DeployProgress::REMOTE_PATH) {
+                continue;
+            }
+
+            // O .env do servidor e dono do servidor: o do pacote e so um template (SQLite/local)
+            // e sobrescreve-lo derrubaria producao (BD, APP_KEY, prefixos de sessao/cache).
+            if ($relative === 'laravel/.env') {
                 continue;
             }
 

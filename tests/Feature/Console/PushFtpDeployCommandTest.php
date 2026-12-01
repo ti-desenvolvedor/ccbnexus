@@ -47,6 +47,26 @@ class PushFtpDeployCommandTest extends TestCase
             ->assertSuccessful();
     }
 
+    public function test_never_uploads_the_package_env_over_the_server_env(): void
+    {
+        $this->files->put(
+            $this->destination.DIRECTORY_SEPARATOR.'laravel'.DIRECTORY_SEPARATOR.'.env',
+            "APP_ENV=production\nDB_CONNECTION=sqlite\n"
+        );
+        $this->files->put(
+            $this->destination.DIRECTORY_SEPARATOR.'laravel'.DIRECTORY_SEPARATOR.'.env.example',
+            "APP_ENV=local\n"
+        );
+
+        $this->artisan('ftp:push', [
+            '--path' => $this->destination,
+            '--dry-run' => true,
+        ])
+            ->expectsOutputToContain('Arquivos a enviar: 3')
+            ->expectsOutputToContain('laravel/.env.example')
+            ->assertSuccessful();
+    }
+
     public function test_requires_credentials_when_not_dry_run(): void
     {
         config([

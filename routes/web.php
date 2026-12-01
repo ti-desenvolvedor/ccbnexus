@@ -7,7 +7,6 @@ use App\Http\Controllers\BaptismListPdfController;
 use App\Http\Controllers\EventReportExportController;
 use App\Http\Controllers\MarkingsReportExportController;
 use App\Models\Administration;
-use App\Models\Audience;
 use App\Models\Event;
 use App\Models\Location;
 use App\Models\MeetingRoom;
@@ -83,10 +82,6 @@ Route::middleware(['auth', 'verified', 'nexus.context'])->prefix('agenda')->grou
     Route::view('/modelos-de-evento', 'pages.agenda.event-type-templates')->name('agenda.event-type-templates');
 
     Route::view('/approvals', 'pages.agenda.approvals-index')->name('agenda.approvals.index');
-
-    Route::view('/audiences', 'pages.agenda.audiences-index')->name('agenda.audiences.index');
-    Route::view('/audiences/create', 'pages.agenda.audiences-editor', ['audience' => null])->name('agenda.audiences.create');
-    Route::get('/audiences/{audience}/edit', fn (Audience $audience) => view('pages.agenda.audiences-editor', compact('audience')))->name('agenda.audiences.edit');
 
     Route::view('/public-catalog', 'pages.agenda.public-catalog-index')->name('agenda.public-catalog.index');
     Route::view('/public-catalog/administrative', 'pages.agenda.public-catalog.administrative-structure')->name('agenda.public-catalog.administrative');

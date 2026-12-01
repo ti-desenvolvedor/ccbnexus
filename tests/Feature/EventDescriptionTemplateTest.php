@@ -38,6 +38,7 @@ class EventDescriptionTemplateTest extends TestCase
             ->set('starts_at', '2026-11-08T19:30')
             ->set('ends_at', '2026-11-08T21:00')
             ->set('event_type_id', $rrm->id)
+            ->set('tab', 'people')
             ->assertSet('description', $template)
             ->assertSee('{day_month}')
             ->assertSee('08/11')

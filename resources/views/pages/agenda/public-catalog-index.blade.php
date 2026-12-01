@@ -48,9 +48,5 @@
             <p class="text-sm text-slate-600 dark:text-slate-300">{{ __('Funções ligadas a departamentos.') }}</p>
             <a href="{{ route('agenda.public-positions.index') }}" wire:navigate class="mt-3 inline-block text-sm font-semibold text-primary-600 hover:underline">{{ __('Abrir') }} →</a>
         </x-ui.card>
-        <x-ui.card title="{{ __('Audiências legado') }}">
-            <p class="text-sm text-slate-600 dark:text-slate-300">{{ __('Lista plana histórica.') }}</p>
-            <a href="{{ route('agenda.audiences.index') }}" wire:navigate class="mt-3 inline-block text-sm font-semibold text-primary-600 hover:underline">{{ __('Abrir') }} →</a>
-        </x-ui.card>
     </div>
 </x-app-layout>

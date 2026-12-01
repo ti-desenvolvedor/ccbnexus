@@ -41,12 +41,6 @@ class EventService
                 $this->createPendingApproval($event, $user, $data['approval_note'] ?? null);
             }
 
-            if (array_key_exists('audience_ids', $data)) {
-                $event->audiences()->sync(
-                    collect($data['audience_ids'] ?? [])->map(fn ($id) => (int) $id)->filter()->all()
-                );
-            }
-
             if (array_key_exists('public_position_ids', $data)) {
                 $event->publicPositions()->sync(
                     collect($data['public_position_ids'] ?? [])->map(fn ($id) => (int) $id)->filter()->all()
@@ -55,7 +49,7 @@ class EventService
 
             $this->recurrence->syncWeeklyOccurrences($event);
 
-            return $event->fresh(['audiences', 'publicPositions']);
+            return $event->fresh(['publicPositions']);
         });
     }
 
@@ -78,11 +72,6 @@ class EventService
             }
 
             $event->update($payload);
-            if (array_key_exists('audience_ids', $data)) {
-                $event->audiences()->sync(
-                    collect($data['audience_ids'] ?? [])->map(fn ($id) => (int) $id)->filter()->all()
-                );
-            }
             if (array_key_exists('public_position_ids', $data)) {
                 $event->publicPositions()->sync(
                     collect($data['public_position_ids'] ?? [])->map(fn ($id) => (int) $id)->filter()->all()
@@ -90,7 +79,7 @@ class EventService
             }
             $this->recurrence->syncWeeklyOccurrences($event);
 
-            return $event->fresh(['audiences', 'publicPositions']);
+            return $event->fresh(['publicPositions']);
         });
     }
 

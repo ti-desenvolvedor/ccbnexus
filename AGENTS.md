@@ -14,7 +14,7 @@ Este projeto usa um fluxo fixo de “papéis” para guiar a implementação com
 
 ### Stack e padrões
 
-- Laravel 10+, Livewire, TailwindCSS, MySQL, Redis
+- Laravel 13+, Livewire, TailwindCSS, MySQL, Redis
 - SOLID, Clean Architecture, Service Layer, Repository (quando necessário)
 - Cursor: regra TALL (`.cursor/rules/02-tall-stack.mdc`), Context7 MCP (`.cursor/mcp.json`), pre-commit gitleaks+Semgrep (`scripts/install-dev-hooks.ps1`). Task Master só quando o backlog crescer (`.cursor/mcp.task-master.example.json`).
 
@@ -131,7 +131,8 @@ O cadastro plano de “público” (`Audience` com nome/slug apenas) é **insufi
 | Feito | Recuperar senha visível no login; admin envia link de redefinição; impersonate de suporte com auditoria (`personificar_usuario` fora dos papéis por omissão) |
 | Feito | Secretaria: CRUD listar/criar/editar de Avisos, Alterações de culto e Coletas especiais com labels de data e lista na mesma página |
 | Feito | RBAC escopado Opção B (`scoped_role_assignments`, `events.administration_id`, tipos `allowed_scopes`, personas/matriz de teste) |
-| Próximo | **DUR** — duração/término no agendamento (UX sobre `starts_at`/`ends_at`; ver fatias DUR-01…); depois: retirar CRUD `audiences`; pessoas N:N; casa de oração como dono de evento/aviso |
+| Feito | **LUP** — Laravel **13.42.0** (composer + prefixes SESSION/CACHE/REDIS; CSRF via PreventRequestForgery; skeleton legado) |
+| Próximo | **DUR** — duração/término no agendamento (UX sobre `starts_at`/`ends_at`); depois retirar CRUD `audiences`; pessoas N:N; casa de oração como dono de evento/aviso |
 
 ### Impeccable (UI)
 

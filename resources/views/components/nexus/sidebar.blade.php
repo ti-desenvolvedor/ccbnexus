@@ -2,7 +2,6 @@
     use App\Models\AccessRequest;
     use App\Models\Administration;
     use App\Models\Approval;
-    use App\Models\Audience;
     use App\Models\Event;
     use App\Models\Location;
     use App\Models\MeetingRoom;
@@ -249,12 +248,6 @@
                         </x-nexus.sidebar-link>
                     </div>
                 </div>
-            @endcan
-
-            @can('viewAny', Audience::class)
-                <x-nexus.sidebar-link :href="route('agenda.audiences.index')" prefix="/agenda/audiences">
-                    {{ __('Audiências (legado)') }}
-                </x-nexus.sidebar-link>
             @endcan
 
             @can('viewAny', Approval::class)

@@ -2,12 +2,19 @@
 
 namespace App\Providers;
 
-use App\Services\Auth\PwnedPasswordService;
 use App\Mail\PasswordResetLinkMail;
 use App\Services\Auth\ImpersonationService;
+use App\Services\Auth\PwnedPasswordService;
+use App\Support\DatabaseSafety;
+use App\Support\MaintenanceResponseHardener;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
+use Illuminate\Foundation\Events\MaintenanceModeEnabled;
+use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -35,6 +42,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->prohibitDestructiveDatabaseCommands();
+
+        // Laravel 13: sem callback, AuthenticateSession devolve 401 em branco em vez de ir ao login.
+        AuthenticateSession::redirectUsing(
+            fn (Request $request) => $request->expectsJson() ? null : route('login')
+        );
         $this->forceHttpsInProduction();
         $this->configurePublicStorageForSharedHosting();
         $this->ensureUploadDirectoriesExist();
@@ -42,6 +55,22 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(UncompromisedVerifier::class, PwnedPasswordService::class);
         $this->usePlainPasswordResetMail();
         $this->tagActivityWhileImpersonating();
+
+        // A página 503 pré-renderizada nunca pode ficar em cache (senão prende depois do `artisan up`).
+        Event::listen(MaintenanceModeEnabled::class, function (): void {
+            MaintenanceResponseHardener::harden();
+        });
+    }
+
+    /**
+     * Bloqueia migrate:fresh / wipe / refresh / reset em producao ou MySQL remoto.
+     * Testes com SQLite continuam a poder usar RefreshDatabase.
+     */
+    private function prohibitDestructiveDatabaseCommands(): void
+    {
+        DB::prohibitDestructiveCommands(
+            DatabaseSafety::shouldProhibitDestructiveCommands($this->app)
+        );
     }
 
     private function forceHttpsInProduction(): void

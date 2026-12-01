@@ -130,11 +130,6 @@ class Event extends Model
         return $this->hasMany(self::class, 'parent_event_id');
     }
 
-    public function audiences(): BelongsToMany
-    {
-        return $this->belongsToMany(Audience::class, 'audience_event', 'event_id', 'audience_id')->withTimestamps();
-    }
-
     public function publicPositions(): BelongsToMany
     {
         return $this->belongsToMany(PublicPosition::class, 'event_public_position', 'event_id', 'public_position_id')

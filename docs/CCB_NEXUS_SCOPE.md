@@ -16,7 +16,7 @@ Sistema modular **CCB Nexus** para: agenda, eventos, secretaria, avisos automát
 
 | Camada        | Tecnologia                          |
 |---------------|-------------------------------------|
-| Backend       | Laravel 10+                         |
+| Backend       | Laravel 13+                         |
 | UI reativa    | Livewire                            |
 | Estilo        | TailwindCSS                         |
 | Dados         | MySQL                               |

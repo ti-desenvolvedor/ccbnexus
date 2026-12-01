@@ -8,6 +8,7 @@ use App\Services\Dashboard\OfficeOverview;
 use App\Services\OrganizationalContextService;
 use Database\Seeders\CcbReferenceDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\Support\CreatesRbacPersonas;
 use Tests\TestCase;
 
@@ -59,7 +60,7 @@ class SidebarNavigationTest extends TestCase
         $this->assertSame(1, substr_count($html, '>'.e(__('Pedidos de acesso')).'<'));
     }
 
-    public function test_catalog_axes_live_under_public_catalog_and_audiences_are_legacy(): void
+    public function test_catalog_axes_live_under_public_catalog_and_legacy_audiences_are_gone(): void
     {
         $user = User::factory()->create();
         $user->givePermissionTo([
@@ -74,7 +75,11 @@ class SidebarNavigationTest extends TestCase
         $response->assertSee(__('Eixo serviços'));
         $response->assertSee(__('Eixo ministério'));
         $response->assertSee(__('Eixo música'));
-        $response->assertSee(__('Audiências (legado)'));
+        $response->assertDontSee(__('Audiências (legado)'));
+        $response->assertDontSee('/agenda/audiences');
+
+        $this->assertFalse(Route::has('agenda.audiences.index'));
+        $this->get('/agenda/audiences')->assertNotFound();
     }
 
     public function test_secretaria_groups_reports_bulletin_and_channels(): void
