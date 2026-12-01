@@ -25,3 +25,5 @@ yarn-error.log
 /.tools
 .taskmaster/
 .cursor/mcp.local.json
+
+/tmp-*.json
