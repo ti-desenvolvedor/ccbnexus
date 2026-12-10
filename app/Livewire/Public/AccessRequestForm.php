@@ -35,6 +35,8 @@ class AccessRequestForm extends Component
 
     public string $captcha = '';
 
+    public bool $accept_terms = false;
+
     public function refreshCaptcha(): void
     {
         LoginCaptcha::for('access_request')->issue();
@@ -79,7 +81,9 @@ class AccessRequestForm extends Component
             'public_department_id' => ['nullable', 'integer', 'exists:public_departments,id'],
             'regional_id' => ['required', 'exists:regionals,id'],
             'administration_id' => ['nullable', 'exists:administrations,id'],
+            'accept_terms' => ['accepted'],
         ], [
+            'accept_terms.accepted' => __('Para enviar o pedido, aceite o termo de acesso e privacidade.'),
             'message.required' => __('Escreva uma mensagem a explicar o pedido.'),
             'message.min' => __('A mensagem deve ter pelo menos :min caracteres.'),
             'authorizer_name.required' => __('Indique o nome de quem autoriza o acesso.'),
@@ -108,7 +112,18 @@ class AccessRequestForm extends Component
             $data['department_name'] = $dept->name;
         }
 
-        AccessRequest::query()->create(array_merge($data, ['status' => 'pending']));
+        unset($data['accept_terms']);
+
+        AccessRequest::query()->create(array_merge($data, [
+            'status' => 'pending',
+            'meta' => [
+                'terms' => [
+                    'version' => (string) config('nexus.terms.version'),
+                    'accepted_at' => now()->toIso8601String(),
+                    'ip' => request()->ip(),
+                ],
+            ],
+        ]));
         $guard->recordSubmission(request()->ip());
         $this->finishSubmission();
     }
@@ -118,7 +133,7 @@ class AccessRequestForm extends Component
         session()->flash('status', __('Pedido enviado. Entraremos em contacto.'));
         $this->reset([
             'name', 'email', 'phone', 'message', 'authorizer_name', 'department_name',
-            'public_department_id', 'regional_id', 'administration_id', 'website', 'captcha',
+            'public_department_id', 'regional_id', 'administration_id', 'website', 'captcha', 'accept_terms',
         ]);
     }
 

@@ -27,6 +27,28 @@ final class NexusShellCommands
             'keys' => 'd',
         ];
 
+        $commands[] = [
+            'id' => 'inbox',
+            'label' => __('Mensagens e alertas'),
+            'href' => route('messaging.inbox'),
+            'keywords' => 'mensagens alertas avisos inbox',
+        ];
+        if ($user->can('manage', \App\Models\SystemMessage::class)) {
+            $commands[] = [
+                'id' => 'messages-manage',
+                'label' => __('Gerir mensagens'),
+                'href' => route('messaging.operator'),
+                'keywords' => 'gerir mensagens avisos',
+            ];
+        }
+        if ($user->can('analyze', \App\Models\SystemMessage::class)) {
+            $commands[] = [
+                'id' => 'messages-admin',
+                'label' => __('Análise de mensagens'),
+                'href' => route('messaging.admin'),
+                'keywords' => 'análise mensagens super admin',
+            ];
+        }
         if ($user->can('atuar_como_facilitador') || $user->can('aprovar_acesso')) {
             $commands[] = [
                 'id' => 'access',

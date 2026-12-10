@@ -23,6 +23,7 @@ class EnsureTwoFactorEnrolled
         'impersonation.stop',
         'livewire.*',
         'two-factor.*',
+        'terms',
     ];
 
     public function __construct(private TwoFactorService $twoFactor)

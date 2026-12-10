@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AccessRequest;
 use App\Models\User;
+use App\Services\Auth\AccessWelcomeMailer;
 use App\Support\PasswordStrength;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -11,6 +12,10 @@ use InvalidArgumentException;
 
 class AccessRequestService
 {
+    public function __construct(
+        protected AccessWelcomeMailer $welcome,
+    ) {}
+
     /**
      * Aprova pedido, cria utilizador (se ainda não existir) e atribui role Visualizador por defeito.
      */
@@ -20,12 +25,15 @@ class AccessRequestService
             throw new InvalidArgumentException(__('Este pedido já foi decidido.'));
         }
 
-        return DB::transaction(function () use ($request, $reviewer, $note, $roleName) {
+        $isNewAccount = false;
+
+        $user = DB::transaction(function () use ($request, $reviewer, $note, $roleName, &$isNewAccount) {
             $existing = User::query()->where('email', $request->email)->first();
 
             if ($existing) {
                 $user = $existing;
             } else {
+                $isNewAccount = true;
                 $password = Str::password(16);
                 $user = new User([
                     'name' => $request->name,
@@ -53,6 +61,10 @@ class AccessRequestService
 
             return $user;
         });
+
+        $this->welcome->send($request, $user, $reviewer, $isNewAccount);
+
+        return $user;
     }
 
     public function reject(AccessRequest $request, User $reviewer, ?string $note = null): void
@@ -71,6 +83,28 @@ class AccessRequestService
             'reviewed_at' => now(),
             'review_note' => $note,
         ]);
+    }
+
+    /**
+     * Reenvia a mensagem de boas-vindas (versão actual do e-mail) para um pedido já aprovado.
+     */
+    public function resendWelcome(AccessRequest $request, User $reviewer): bool
+    {
+        if ($request->status !== 'approved') {
+            throw new InvalidArgumentException(__('Só é possível reenviar a mensagem de pedidos aprovados.'));
+        }
+
+        $user = $request->provisioned_user_id
+            ? User::query()->find($request->provisioned_user_id)
+            : User::query()->where('email', $request->email)->first();
+
+        if (! $user) {
+            throw new InvalidArgumentException(__('Não há utilizador associado a este pedido.'));
+        }
+
+        $request->loadMissing('regional');
+
+        return $this->welcome->resend($request, $user, $reviewer);
     }
 
     protected function safeRoleName(User $reviewer, ?string $roleName): ?string

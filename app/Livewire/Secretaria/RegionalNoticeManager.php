@@ -123,11 +123,40 @@ class RegionalNoticeManager extends Component
         if ($this->editingId) {
             RegionalNotice::query()->where('regional_id', $rid)->whereKey($this->editingId)->firstOrFail()->update($payload);
         } else {
-            RegionalNotice::query()->create($payload);
+            $notice = RegionalNotice::query()->create($payload);
+            $this->mirrorNoticeToInbox($notice, $user);
         }
         $this->resetForm();
         $this->resetPage();
         session()->flash('status', __('Aviso guardado.'));
+    }
+
+    private function mirrorNoticeToInbox(RegionalNotice $notice, ?\App\Models\User $actor): void
+    {
+        try {
+            $recipientIds = \App\Models\User::query()
+                ->where('regional_id', $notice->regional_id)
+                ->pluck('id')
+                ->all();
+
+            if ($recipientIds === []) {
+                return;
+            }
+
+            app(\App\Services\Messaging\SystemMessageService::class)->publish([
+                'kind' => \App\Models\SystemMessage::KIND_NOTICE,
+                'subject' => $notice->title,
+                'body' => $notice->body,
+                'regional_id' => $notice->regional_id,
+                'created_by' => $actor?->id,
+                'source' => $notice,
+                'meta' => ['category' => $notice->category],
+                'email_status' => \App\Models\SystemMessageRecipient::STATUS_SKIPPED,
+                'whatsapp_status' => \App\Models\SystemMessageRecipient::STATUS_SKIPPED,
+            ], $recipientIds);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     public function edit(int $id, OrganizationalContextService $context): void

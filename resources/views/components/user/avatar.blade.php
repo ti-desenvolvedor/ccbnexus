@@ -1,6 +1,7 @@
 @props([
     'user' => null,
     'size' => 'md',
+    'shape' => 'rounded',
     'class' => '',
 ])
 
@@ -15,13 +16,14 @@
         '2xl' => 'h-36 w-36 text-4xl',
         default => 'h-12 w-12 text-sm',
     };
+    $shapeClasses = $shape === 'circle' ? 'rounded-full shadow-sm' : 'rounded-2xl shadow-md';
     $photoUrl = $user?->profilePhotoUrl();
     $initials = $user?->profileInitials() ?? '?';
 @endphp
 
 <div
     {{ $attributes->merge([
-        'class' => "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-primary-600 font-bold text-white shadow-md ring-2 ring-white/80 dark:ring-slate-900/80 {$sizeClasses} {$class}",
+        'class' => "relative inline-flex shrink-0 items-center justify-center overflow-hidden {$shapeClasses} bg-primary-600 font-bold text-white ring-2 ring-white/80 dark:ring-slate-900/80 {$sizeClasses} {$class}",
     ]) }}
 >
     @if ($photoUrl)

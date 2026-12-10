@@ -28,8 +28,9 @@ class RolesAndPermissionsSeeder extends Seeder
             'gerenciar_usuarios',
             'aprovar_acesso',
 
-            // Avisos / relatórios
+            // Avisos / relatórios / central de mensagens
             'gerenciar_avisos',
+            'gerenciar_mensagens_sistema',
             'excluir_catalogo_publico',
             'visualizar_relatorios',
 
@@ -72,6 +73,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'visualizar_evento',
                 'aprovar_acesso',
                 'gerenciar_avisos',
+                'gerenciar_mensagens_sistema',
                 'visualizar_relatorios',
                 'gerenciar_administracoes',
                 'gerenciar_casas_oracao',
@@ -115,6 +117,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'visualizar_relatorios',
                 'aprovar_reserva_sala',
                 'gerenciar_avisos',
+                'gerenciar_mensagens_sistema',
                 'excluir_catalogo_publico',
             ],
         ];

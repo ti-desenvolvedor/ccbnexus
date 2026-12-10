@@ -10,14 +10,14 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Process;
 
 #[Signature('deploy
-    {--full : Envia o pacote completo (primeira vez ou quando quiser refazer tudo). Substitui o .env do servidor}
+    {--full : Envia o pacote completo de código (sem vendor no pacote). NUNCA apaga a BD nem envia o .env}
     {--no-build : Nao roda npm run build (nada mudou em CSS/JS)}
     {--no-maintenance : Nao coloca o site em manutencao durante o envio}
-    {--migrate : Forca migrate --force (por padrao roda sozinho quando ha migration nova)}
+    {--migrate : Forca migrate --force (só cria/altera schema; nunca fresh/wipe)}
     {--dry-run : Mostra o que seria enviado, sem enviar}
     {--yes : Nao pergunta (uso com --full)}
 ')]
-#[Description('Publica o site enviando so o que mudou: build, manutencao, FTP, composer no servidor so se o composer.lock mudou, migrate se houver migration nova, optimize.')]
+#[Description('Publica o site (FTP+SSH). Nunca zera a base: só migrate --force (aditivo), seed de catálogo e optimize. O .env do servidor nunca é enviado.')]
 class DeploySiteCommand extends Command
 {
     private const DELTA_PATH = 'ftp-deploy-delta';
@@ -29,11 +29,14 @@ class DeploySiteCommand extends Command
         $full = (bool) $this->option('full') || ! is_file(FtpDeployLayout::manifestPath());
 
         if ($full && ! $this->option('full')) {
-            $this->warn('Sem registro de envio anterior: vai o pacote completo.');
+            $this->warn('Sem registro de envio anterior: vai o pacote completo de código.');
         }
 
+        $this->line('Protecção de dados: o deploy NÃO corre migrate:fresh / wipe / refresh.');
+        $this->line('Migrate (se houver) só adiciona tabelas/colunas. O .env de produção não é enviado.');
+
         if ($full && ! $this->option('dry-run') && ! $this->option('yes')
-            && ! $this->confirm('O pacote completo substitui o .env do servidor e, em modo demonstração, o banco SQLite. Continuar?', false)) {
+            && ! $this->confirm('Enviar pacote completo de código (sem apagar a BD, sem tocar no .env do servidor)?', false)) {
             return self::FAILURE;
         }
 

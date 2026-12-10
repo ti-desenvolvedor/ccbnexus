@@ -166,6 +166,7 @@ class TwoFactorAuthenticationTest extends TestCase
         $approver->givePermissionTo('aprovar_acesso');
         $this->actingAs($approver)->get(route('dashboard'))->assertRedirect(route('profile').'#two-factor');
         $this->actingAs($approver)->get(route('profile'))->assertOk();
+        $this->actingAs($approver)->get(route('terms'))->assertOk();
 
         $admin = User::factory()->create();
         $admin->forceFill(['is_super_admin' => true])->save();

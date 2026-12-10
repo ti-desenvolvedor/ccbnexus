@@ -307,6 +307,43 @@ class OfficeOverview
     }
 
     /**
+     * Pedidos de acesso pendentes para o sino do topo (mesmo escopo da fila).
+     *
+     * @return array{count: int, items: list<array{id: int, name: string, regional: ?string, when: string, href: string}>}
+     */
+    public function accessRequestNotifications(User $user, int $limit = 5): array
+    {
+        if (! $user->can('viewAny', AccessRequest::class)) {
+            return ['count' => 0, 'items' => []];
+        }
+
+        $pending = $this->accessRequests($user, $this->context->activeRegionalId())
+            ->where('status', 'pending');
+
+        $count = (clone $pending)->count();
+        if ($count === 0) {
+            return ['count' => 0, 'items' => []];
+        }
+
+        $items = $pending
+            ->with('regional:id,name')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get(['id', 'name', 'regional_id', 'created_at'])
+            ->map(fn (AccessRequest $request) => [
+                'id' => $request->id,
+                'name' => $request->name,
+                'regional' => $request->regional?->name,
+                'when' => $request->created_at->locale('pt_BR')->diffForHumans(),
+                'href' => route('access.requests.index'),
+            ])
+            ->all();
+
+        return ['count' => $count, 'items' => $items];
+    }
+
+    /**
      * @param  array{label: string, value: int, hint: string, href: ?string}  $stat
      * @return array{label: string, value: int, hint: string, href: ?string}
      */

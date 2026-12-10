@@ -258,6 +258,20 @@
                 @endunless
             @endcan
 
+            <x-nexus.sidebar-link :href="route('messaging.inbox')" prefix="/mensagens">
+                {{ __('Mensagens e alertas') }}
+            </x-nexus.sidebar-link>
+            @can('manage', \App\Models\SystemMessage::class)
+                <x-nexus.sidebar-link :href="route('messaging.operator')" prefix="/mensagens/gerir">
+                    {{ __('Gerir mensagens') }}
+                </x-nexus.sidebar-link>
+            @endcan
+            @can('analyze', \App\Models\SystemMessage::class)
+                <x-nexus.sidebar-link :href="route('messaging.admin')" prefix="/mensagens/analise">
+                    {{ __('Análise de mensagens') }}
+                </x-nexus.sidebar-link>
+            @endcan
+
             @can('gerenciar_avisos')
                 <div class="sidebar-branch-divider" role="presentation"></div>
                 <x-nexus.sidebar-link :href="route('agenda.whatsapp.index')" prefix="/agenda/whatsapp">

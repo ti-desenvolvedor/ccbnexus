@@ -22,8 +22,8 @@ class PushFtpDeployCommand extends Command
                             {--only= : Prefixo relativo a enviar (ex: laravel/app ou public_html/build)}
                             {--concurrency= : Uploads paralelos (1-16; padrao DEPLOY_FTP_CONCURRENCY)}
                             {--remote-composer : Nao envia vendor; no servidor roda composer install --no-dev --optimize-autoloader so se o composer.lock mudou, e depois o optimize}
-                            {--remote : Apos o upload, roda migrate --force, nexus:seed-catalog e optimize via SSH}
-                            {--remote-migrate : Alias de --remote (migrate + seed + optimize via SSH)}
+                            {--remote : Apos o upload, roda migrate --force (aditivo), nexus:seed-catalog e optimize via SSH. Nunca fresh/wipe}
+                            {--remote-migrate : Alias de --remote (migrate aditivo + seed de catálogo + optimize)}
                             {--no-maintenance : Nao coloca o site em manutencao durante o envio}';
 
     protected $description = 'Envia o pacote FTP (laravel/ + public_html/) para a Hostinger via FTPS/cURL.';

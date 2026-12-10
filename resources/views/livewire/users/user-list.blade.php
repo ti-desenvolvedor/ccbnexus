@@ -61,14 +61,17 @@
                                 : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950');
                     @endphp
                     <article wire:key="user-card-{{ $row->id }}" class="space-y-3 rounded-xl border p-4 {{ $stripe }}">
-                        <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <h2 class="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{{ $row->name }}</h2>
-                                @if ($row->is_super_admin)
-                                    <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">Super</span>
-                                @endif
+                        <div class="flex min-w-0 items-center gap-3">
+                            <x-user.avatar :user="$row" size="sm" shape="circle" />
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2 class="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{{ $row->name }}</h2>
+                                    @if ($row->is_super_admin)
+                                        <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">Super</span>
+                                    @endif
+                                </div>
+                                <p class="truncate text-sm text-slate-700 dark:text-slate-300">{{ $row->email }}</p>
                             </div>
-                            <p class="truncate text-sm text-slate-700 dark:text-slate-300">{{ $row->email }}</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                             <x-ui.badge :tone="$row->passwordStrengthTone()">{{ $row->passwordStrengthLabel() }}</x-ui.badge>
@@ -116,7 +119,8 @@
                             @endphp
                             <tr wire:key="user-{{ $row->id }}" class="{{ $stripe }}">
                                 <td class="whitespace-nowrap px-4 py-3 align-middle font-semibold text-slate-900 dark:text-slate-100">
-                                    <span class="inline-flex items-center gap-2">
+                                    <span class="inline-flex items-center gap-3">
+                                        <x-user.avatar :user="$row" size="xs" shape="circle" />
                                         {{ $row->name }}
                                         @if ($row->is_super_admin)
                                             <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">Super</span>

@@ -37,6 +37,7 @@ class AccessRequestFormTest extends TestCase
             ->set('department_name', 'Secretaria')
             ->set('authorizer_name', 'João Ancião')
             ->set('message', 'Preciso aceder ao painel da secretaria regional.')
+            ->set('accept_terms', true)
             ->call('submit')
             ->assertHasNoErrors();
 
@@ -48,6 +49,57 @@ class AccessRequestFormTest extends TestCase
             'authorizer_name' => 'João Ancião',
             'status' => 'pending',
         ]);
+    }
+
+    public function test_request_is_refused_without_accepting_terms(): void
+    {
+        $regional = Regional::query()->create(['name' => 'R', 'slug' => 'r', 'is_active' => true]);
+
+        $this->fill(Livewire::test(AccessRequestForm::class), $regional)
+            ->set('accept_terms', false)
+            ->call('submit')
+            ->assertHasErrors(['accept_terms' => 'accepted']);
+
+        $this->assertSame(0, AccessRequest::query()->count());
+    }
+
+    public function test_accepted_terms_version_date_and_ip_are_recorded(): void
+    {
+        config(['nexus.terms.version' => '2030-01-01']);
+        $regional = Regional::query()->create(['name' => 'R', 'slug' => 'r', 'is_active' => true]);
+
+        $this->fill(Livewire::test(AccessRequestForm::class), $regional)
+            ->call('submit')
+            ->assertHasNoErrors()
+            ->assertSet('accept_terms', false);
+
+        $terms = AccessRequest::query()->sole()->meta['terms'];
+        $this->assertSame('2030-01-01', $terms['version']);
+        $this->assertNotEmpty($terms['accepted_at']);
+        $this->assertSame('127.0.0.1', $terms['ip']);
+        $this->assertArrayNotHasKey('accept_terms', AccessRequest::query()->sole()->getAttributes());
+    }
+
+    public function test_form_links_to_terms_page(): void
+    {
+        $this->get(route('access.request'))
+            ->assertOk()
+            ->assertSee(route('terms'), false)
+            ->assertSee('Li e aceito o');
+    }
+
+    public function test_terms_page_is_public_and_shows_version_and_lgpd_rights(): void
+    {
+        config(['nexus.terms.version' => '2026-12-09', 'nexus.terms.privacy_email' => 'privacidade@example.com']);
+
+        $this->get('/termos')
+            ->assertOk()
+            ->assertSee('Termo de Acesso, Responsabilidade e Privacidade')
+            ->assertSee('data-terms-version="2026-12-09"', false)
+            ->assertSee('Lei nº 13.709/2018')
+            ->assertSee('mailto:privacidade@example.com', false);
+
+        $this->actingAs(User::factory()->create())->get(route('terms'))->assertOk();
     }
 
     public function test_authorizer_department_message_and_regional_are_required(): void
@@ -85,6 +137,7 @@ class AccessRequestFormTest extends TestCase
             ->set('department_name', 'Secretaria')
             ->set('authorizer_name', 'João')
             ->set('message', 'Mensagem com mais de dez caracteres.')
+            ->set('accept_terms', true)
             ->call('submit')
             ->assertHasErrors(['administration_id']);
     }
@@ -150,7 +203,8 @@ class AccessRequestFormTest extends TestCase
             ->set('regional_id', $regional->id)
             ->set('department_name', 'Secretaria')
             ->set('authorizer_name', 'João Ancião')
-            ->set('message', 'Preciso aceder ao painel da secretaria regional.');
+            ->set('message', 'Preciso aceder ao painel da secretaria regional.')
+            ->set('accept_terms', true);
     }
 
     public function test_access_request_page_is_reachable(): void

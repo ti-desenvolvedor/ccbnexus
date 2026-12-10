@@ -18,6 +18,7 @@ use App\Models\PublicPosition;
 use App\Models\PublicSubgroup;
 use App\Models\Regional;
 use App\Models\RoomReservation;
+use App\Models\SystemMessage;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
@@ -70,6 +71,7 @@ Route::get('/accesso/solicitar/captcha', LoginCaptchaController::class)
     ->middleware('throttle:30,1')
     ->name('access.request.captcha');
 Route::redirect('/acesso/solicitar', '/accesso/solicitar');
+Route::view('/termos', 'pages.public.terms')->name('terms');
 
 Route::middleware(['auth', 'verified', 'nexus.context'])->prefix('agenda')->group(function () {
     Route::view('/events', 'pages.agenda.events-index')->name('agenda.events.index');
@@ -136,6 +138,16 @@ Route::middleware(['auth', 'verified'])->prefix('secretaria')->name('secretaria.
 
 Route::middleware(['auth', 'verified', 'can:aprovar_acesso'])->group(function () {
     Route::view('/access/requests', 'pages.access.requests-index')->name('access.requests.index');
+});
+
+Route::middleware(['auth', 'verified'])->prefix('mensagens')->name('messaging.')->group(function () {
+    Route::view('/', 'pages.messaging.inbox')->name('inbox');
+    Route::view('/gerir', 'pages.messaging.operator')
+        ->middleware('can:manage,'.SystemMessage::class)
+        ->name('operator');
+    Route::view('/analise', 'pages.messaging.admin')
+        ->middleware('can:analyze,'.SystemMessage::class)
+        ->name('admin');
 });
 
 Route::middleware(['auth', 'verified'])->prefix('users')->name('users.')->group(function () {

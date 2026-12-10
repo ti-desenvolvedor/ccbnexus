@@ -42,7 +42,13 @@ class AccessRequestList extends Component
         }
 
         $this->review_note = '';
-        session()->flash('status', __('Pedido aprovado e utilizador provisionado.'));
+        $welcomeSent = (bool) ($req->fresh()->meta['welcome_mail']['sent'] ?? false);
+        $this->dispatch('nexus-toast',
+            message: $welcomeSent
+                ? __('Pedido aprovado. :name recebeu a mensagem de boas-vindas em :email.', ['name' => $req->name, 'email' => $req->email])
+                : __('Pedido aprovado, mas a mensagem de boas-vindas não foi enviada. Envie o link de senha pela tela de usuários.'),
+            tone: $welcomeSent ? 'success' : 'warning',
+        );
     }
 
     public function reject(int $id, AccessRequestService $access): void
@@ -59,7 +65,28 @@ class AccessRequestList extends Component
         }
 
         $this->review_note = '';
-        session()->flash('status', __('Pedido rejeitado.'));
+        $this->dispatch('nexus-toast', message: __('Pedido rejeitado.'), tone: 'success');
+    }
+
+    public function resendWelcome(int $id, AccessRequestService $access): void
+    {
+        $req = AccessRequest::query()->findOrFail($id);
+        $this->authorize('update', $req);
+
+        try {
+            $sent = $access->resendWelcome($req, auth()->user());
+        } catch (InvalidArgumentException $e) {
+            $this->dispatch('nexus-toast', message: $e->getMessage(), tone: 'warning');
+
+            return;
+        }
+
+        $this->dispatch('nexus-toast',
+            message: $sent
+                ? __('Mensagem de boas-vindas reenviada para :email.', ['email' => $req->email])
+                : __('Não foi possível reenviar a mensagem para :email.', ['email' => $req->email]),
+            tone: $sent ? 'success' : 'warning',
+        );
     }
 
     public function render(OrganizationalContextService $context)

@@ -202,24 +202,7 @@
                                 </svg>
                             </button>
 
-                            <div class="relative" x-data="{ open:false }">
-                                <button type="button" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[rgb(var(--topbar-text)/1)] hover:bg-[rgb(var(--topbar-muted)/0.14)]" @click="open=!open" aria-label="{{ __('Notificações') }}" :aria-expanded="open" aria-haspopup="true">
-                                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                        <path stroke-width="2" stroke-linecap="round" d="M15 17h5l-1.4-1.4M5 7a7 7 0 0114 0v1a5 5 0 01-1 3.3V17H6v-5.7A5 5 0 015 8V7z" />
-                                    </svg>
-                                </button>
-                                <div
-                                    x-cloak
-                                    x-show="open"
-                                    @click.outside="open=false"
-                                    @keydown.escape.window="open=false"
-                                    class="absolute right-0 z-[60] mt-2 w-72 rounded-xl border p-3 text-sm shadow-lg"
-                                    style="border-color: rgb(var(--topbar-border) / 0.90); background-color: rgb(var(--topbar-bg) / 1); color: rgb(var(--topbar-text) / 1);"
-                                >
-                                    <div class="font-semibold">{{ __('Notificações') }}</div>
-                                    <div class="mt-2" style="color: rgb(var(--topbar-muted) / 1);">Nenhum aviso por enquanto.</div>
-                                </div>
-                            </div>
+                            <x-nexus.notifications-menu />
 
                             <div class="relative" x-data="{ open:false }">
                                 <button

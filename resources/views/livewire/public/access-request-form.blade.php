@@ -148,6 +148,25 @@
         @endif
         <x-input-error :messages="$errors->get('captcha')" class="mt-2" />
 
+        <div class="border-t border-slate-200 pt-6 dark:border-slate-700">
+            <label for="accept_terms" class="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                <input
+                    wire:model="accept_terms"
+                    id="accept_terms"
+                    type="checkbox"
+                    class="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                    @error('accept_terms') aria-invalid="true" @enderror
+                    aria-describedby="accept_terms_hint"
+                />
+                <span>
+                    {{ __('Li e aceito o') }}
+                    <a href="{{ route('terms') }}" target="_blank" rel="noopener" class="font-semibold text-primary-700 underline underline-offset-4 dark:text-primary-300">{{ __('Termo de Acesso, Responsabilidade e Privacidade') }}</a>.
+                    <span id="accept_terms_hint" class="mt-1 block text-xs text-slate-500 dark:text-slate-400">{{ __('Autorizo o uso dos meus dados para analisar este pedido, conforme a LGPD. O termo abre em outra aba.') }}</span>
+                </span>
+            </label>
+            <x-input-error :messages="$errors->get('accept_terms')" class="mt-2" />
+        </div>
+
         <div class="flex flex-col gap-3 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700">
             <a href="{{ route('login') }}" wire:navigate class="inline-flex min-h-11 items-center justify-center text-sm font-semibold text-slate-700 underline underline-offset-4 dark:text-slate-200">
                 {{ __('Já tem conta? Entrar') }}

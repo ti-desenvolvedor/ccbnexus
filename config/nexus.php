@@ -89,6 +89,16 @@ return [
     ],
 
     /*
+    | Termo de acesso, responsabilidade e privacidade (LGPD).
+    | Ao mudar o texto, troque a versão: o pedido de acesso grava qual versão foi aceita.
+    | privacy_email recebe pedidos do titular (acesso, correção, eliminação).
+    */
+    'terms' => [
+        'version' => '2026-12-09',
+        'privacy_email' => env('NEXUS_PRIVACY_EMAIL', env('MAIL_FROM_ADDRESS')),
+    ],
+
+    /*
     | Verificação em duas etapas (TOTP). Super-admin e quem tem alguma das
     | permissões abaixo (global ou por papel escopado) é obrigado a ativar;
     | os demais podem ativar no perfil.

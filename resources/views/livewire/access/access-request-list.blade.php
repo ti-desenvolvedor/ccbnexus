@@ -41,6 +41,13 @@
                             @if ($r->status === 'pending')
                                 <button type="button" wire:click="approve({{ $r->id }})" class="min-h-[44px] text-emerald-600 hover:underline">{{ __('Aprovar') }}</button>
                                 <button type="button" wire:click="reject({{ $r->id }})" class="min-h-[44px] text-rose-600 hover:underline">{{ __('Rejeitar') }}</button>
+                            @elseif ($r->status === 'approved')
+                                <button
+                                    type="button"
+                                    wire:click="resendWelcome({{ $r->id }})"
+                                    wire:confirm="{{ __('Reenviar a mensagem de boas-vindas actual para :email?', ['email' => $r->email]) }}"
+                                    class="min-h-[44px] text-primary-600 hover:underline"
+                                >{{ __('Reenviar e-mail') }}</button>
                             @endif
                         </td>
                     </tr>
@@ -75,6 +82,13 @@
                         <button type="button" wire:click="approve({{ $r->id }})" class="min-h-[44px] flex-1 rounded-xl bg-emerald-600 text-sm font-semibold text-white">{{ __('Aprovar') }}</button>
                         <button type="button" wire:click="reject({{ $r->id }})" class="min-h-[44px] flex-1 rounded-xl bg-rose-600 text-sm font-semibold text-white">{{ __('Rejeitar') }}</button>
                     </div>
+                @elseif ($r->status === 'approved')
+                    <button
+                        type="button"
+                        wire:click="resendWelcome({{ $r->id }})"
+                        wire:confirm="{{ __('Reenviar a mensagem de boas-vindas actual para :email?', ['email' => $r->email]) }}"
+                        class="min-h-[44px] w-full rounded-xl border border-primary-200 bg-primary-50 text-sm font-semibold text-primary-800 dark:border-primary-900 dark:bg-primary-950 dark:text-primary-100"
+                    >{{ __('Reenviar e-mail') }}</button>
                 @endif
             </article>
         @empty
