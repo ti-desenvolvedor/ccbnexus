@@ -177,6 +177,21 @@ class TwoFactorAuthenticationTest extends TestCase
         $this->actingAs($enrolled)->get(route('dashboard'))->assertOk();
     }
 
+    public function test_account_pending_enrollment_can_still_use_livewire_on_the_profile(): void
+    {
+        config(['nexus.two_factor.enforce' => true]);
+        Permission::findOrCreate('aprovar_acesso', 'web');
+        $approver = User::factory()->create();
+        $approver->givePermissionTo('aprovar_acesso');
+
+        $response = $this->actingAs($approver)
+            ->withHeaders(['X-Livewire' => 'true'])
+            ->postJson('/livewire/update', ['components' => []]);
+
+        $this->assertNotContains($response->status(), [302, 403], 'O update do Livewire não pode ser barrado pelo 2FA pendente.');
+        $this->actingAs($approver)->getJson(route('dashboard'))->assertForbidden();
+    }
+
     public function test_regular_accounts_are_not_forced_to_enroll(): void
     {
         config(['nexus.two_factor.enforce' => true]);

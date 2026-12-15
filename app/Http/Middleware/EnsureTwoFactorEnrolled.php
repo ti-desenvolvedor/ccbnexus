@@ -22,6 +22,7 @@ class EnsureTwoFactorEnrolled
         'password.confirm',
         'impersonation.stop',
         'livewire.*',
+        'default.livewire.update',
         'two-factor.*',
         'terms',
     ];

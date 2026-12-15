@@ -1,5 +1,6 @@
 import './bootstrap';
 import { registerProfilePhotoCrop } from './profile-photo-crop';
+import './welcome-tour';
 
 function createNexusStore() {
     return {

@@ -16,6 +16,22 @@ return [
     'allow_public_registration' => (bool) env('NEXUS_ALLOW_PUBLIC_REGISTRATION', false),
 
     /*
+    | Importação por planilha. Sem IMPORT_QUEUE_CONNECTION (hospedagem sem worker),
+    | a própria tela avança o lote em blocos a cada consulta. Com worker (redis/database),
+    | o job processa e a tela só assume se o worker parar por stale_seconds.
+    */
+    'imports' => [
+        'queue_connection' => env('IMPORT_QUEUE_CONNECTION'),
+        'queue' => env('IMPORT_QUEUE', 'imports'),
+        'max_file_kb' => (int) env('IMPORT_MAX_FILE_KB', 5120),
+        'max_rows' => (int) env('IMPORT_MAX_ROWS', 2000),
+        'retention_days' => (int) env('IMPORT_RETENTION_DAYS', 30),
+        'stale_seconds' => (int) env('IMPORT_STALE_SECONDS', 12),
+        'evaluate_chunk' => 50,
+        'apply_chunk' => 20,
+    ],
+
+    /*
     | Senha nova: letra + número + símbolo, mínimo de caracteres.
     | Fraca não grava. O mínimo exige maiúscula e minúscula, número e símbolo. Forte tem 12 caracteres.
     | Senha encontrada em vazamento também não grava.

@@ -184,6 +184,52 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Subir a versão reabre o tour para todos depois de uma mudança grande no painel.
+     */
+    public const ONBOARDING_VERSION = 1;
+
+    public function needsOnboarding(): bool
+    {
+        $onboarding = $this->ui_preferences['onboarding'] ?? null;
+
+        return ! is_array($onboarding) || (int) ($onboarding['version'] ?? 0) < self::ONBOARDING_VERSION;
+    }
+
+    public function markOnboardingSeen(string $outcome): void
+    {
+        $preferences = is_array($this->ui_preferences) ? $this->ui_preferences : [];
+        $preferences['onboarding'] = [
+            'version' => self::ONBOARDING_VERSION,
+            'outcome' => in_array($outcome, ['completed', 'skipped'], true) ? $outcome : 'skipped',
+            'at' => now()->toIso8601String(),
+        ];
+        $this->ui_preferences = $preferences;
+        $this->save();
+    }
+
+    /**
+     * @return array<string, string> id do tutorial => data ISO em que foi concluído
+     */
+    public function tutorialsSeen(): array
+    {
+        $seen = $this->ui_preferences['tutorials'] ?? [];
+
+        return is_array($seen) ? array_filter($seen, 'is_string') : [];
+    }
+
+    public function markTutorialSeen(string $tutorial): void
+    {
+        if (! in_array($tutorial, \App\Support\NexusTutorials::IDS, true)) {
+            return;
+        }
+
+        $preferences = is_array($this->ui_preferences) ? $this->ui_preferences : [];
+        $preferences['tutorials'] = array_merge($this->tutorialsSeen(), [$tutorial => now()->toIso8601String()]);
+        $this->ui_preferences = $preferences;
+        $this->save();
+    }
+
+    /**
      * Páginas fixadas no shell (máx. 8), em ui_preferences.pinned_pages.
      *
      * @return list<array{route: string, label: string, url: string}>

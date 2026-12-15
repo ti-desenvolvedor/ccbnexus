@@ -4,10 +4,12 @@ use App\Http\Controllers\AgendaMonthPdfController;
 use App\Http\Controllers\Auth\LoginCaptchaController;
 use App\Http\Controllers\BaptismListDocxController;
 use App\Http\Controllers\BaptismListPdfController;
+use App\Http\Controllers\EventImportTemplateController;
 use App\Http\Controllers\EventReportExportController;
 use App\Http\Controllers\MarkingsReportExportController;
 use App\Models\Administration;
 use App\Models\Event;
+use App\Models\ImportBatch;
 use App\Models\Location;
 use App\Models\MeetingRoom;
 use App\Models\Parking;
@@ -84,6 +86,19 @@ Route::middleware(['auth', 'verified', 'nexus.context'])->prefix('agenda')->grou
     Route::view('/modelos-de-evento', 'pages.agenda.event-type-templates')->name('agenda.event-type-templates');
 
     Route::view('/approvals', 'pages.agenda.approvals-index')->name('agenda.approvals.index');
+
+    Route::view('/importacoes', 'pages.agenda.imports-index')
+        ->middleware('can:viewAny,'.ImportBatch::class)
+        ->name('agenda.imports.index');
+    Route::view('/importar', 'pages.agenda.imports-wizard', ['batch' => null])
+        ->middleware('can:create,'.ImportBatch::class)
+        ->name('agenda.imports.create');
+    Route::get('/importar/modelo', EventImportTemplateController::class)
+        ->middleware('throttle:20,1')
+        ->name('agenda.imports.template');
+    Route::get('/importar/{batch}', fn (ImportBatch $batch) => view('pages.agenda.imports-wizard', compact('batch')))
+        ->middleware('can:view,batch')
+        ->name('agenda.imports.show');
 
     Route::view('/public-catalog', 'pages.agenda.public-catalog-index')->name('agenda.public-catalog.index');
     Route::view('/public-catalog/administrative', 'pages.agenda.public-catalog.administrative-structure')->name('agenda.public-catalog.administrative');

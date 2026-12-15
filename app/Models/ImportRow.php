@@ -92,12 +92,18 @@ class ImportRow extends Model
             return [self::RESOLUTION_CREATE, self::RESOLUTION_SKIP];
         }
 
-        return match ($this->conflict_type) {
+        $options = match ($this->conflict_type) {
             self::CONFLICT_DUPLICATE => [self::RESOLUTION_KEEP, self::RESOLUTION_REPLACE, self::RESOLUTION_CREATE],
             self::CONFLICT_EXTERNAL_KEY => [self::RESOLUTION_KEEP, self::RESOLUTION_REPLACE],
             self::CONFLICT_IN_FILE => [self::RESOLUTION_SKIP, self::RESOLUTION_CREATE],
             default => [self::RESOLUTION_SKIP],
         };
+
+        if ($this->display['conflict_locked'] ?? false) {
+            $options = array_values(array_diff($options, [self::RESOLUTION_REPLACE]));
+        }
+
+        return $options;
     }
 
     public function conflictLabel(): string

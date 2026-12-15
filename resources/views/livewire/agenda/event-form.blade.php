@@ -9,13 +9,13 @@
                 <span hidden data-progress-field data-progress-value="{{ filled($starts_at) ? '1' : '' }}"></span>
                 <span hidden data-progress-field data-progress-value="{{ filled($ends_at) ? '1' : '' }}"></span>
             @endif
-            <div>
+            <div data-tour="event-title">
                 <label for="event-title" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Título do evento</label>
                 <input id="event-title" type="text" wire:model.live.debounce.400ms="title" data-progress-field class="mt-1 min-h-11 w-full rounded-xl border border-slate-200 px-3 py-2 text-base dark:border-slate-800 dark:bg-slate-950" />
                 @error('title') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
             </div>
 
-            <div role="tablist" aria-label="Partes do evento" class="grid grid-cols-3 gap-1 border-b border-slate-200 pb-2 dark:border-slate-800 sm:flex sm:flex-nowrap sm:gap-2 sm:overflow-x-auto">
+            <div role="tablist" aria-label="Partes do evento" data-tour="event-tabs" class="grid grid-cols-3 gap-1 border-b border-slate-200 pb-2 dark:border-slate-800 sm:flex sm:flex-nowrap sm:gap-2 sm:overflow-x-auto">
                 @foreach (['main' => 'Dados', 'local' => 'Local', 'audience' => 'Público', 'recurrence' => 'Recorrência', 'structure' => 'Estrutura', 'people' => 'Avisos'] as $tabId => $tabLabel)
                     @php
                         $tabErrors = $tabErrorCounts[$tabId] ?? 0;
@@ -40,14 +40,14 @@
 
             @if ($tab === 'main')
                 <div id="panel-main" role="tabpanel" aria-labelledby="tab-main" class="grid gap-4 lg:grid-cols-3">
-                    <div>
+                    <div data-tour="event-regional">
                         <label for="event-regional" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Regional</label>
                         <x-nexus.searchable-select id="event-regional" wire:model.live="regional_id" class="mt-1" empty-label="—" search-placeholder="Buscar regional..." :options="$regionals" />
                         @unless (auth()->user()?->isSuperAdmin())
                             <span hidden data-progress-field data-progress-value="{{ filled($regional_id) ? '1' : '' }}"></span>
                         @endunless
                     </div>
-                    <div>
+                    <div data-tour="event-type">
                         <label for="event-type" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Tipo</label>
                         <x-nexus.searchable-select id="event-type" wire:model.live="event_type_id" class="mt-1" empty-label="—" search-placeholder="Buscar tipo..." :options="$eventTypes" />
                     </div>
@@ -72,7 +72,7 @@
                             @error('administration_id') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
                         </div>
                     @endif
-                    <div>
+                    <div data-tour="event-format">
                         <label for="event-format" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Formato</label>
                         <x-nexus.searchable-select
                             id="event-format"
@@ -87,12 +87,12 @@
                         />
                         @error('attendance_mode') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
                     </div>
-                    <div>
+                    <div data-tour="event-starts">
                         <label for="event-starts" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Início</label>
                         <input id="event-starts" type="datetime-local" wire:model.live="starts_at" data-progress-field class="mt-1 min-h-11 w-full rounded-xl border border-slate-200 px-3 py-2 text-base dark:border-slate-800 dark:bg-slate-950" />
                         @error('starts_at') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
                     </div>
-                    <div>
+                    <div data-tour="event-ends">
                         <label for="event-ends" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Fim</label>
                         <input id="event-ends" type="datetime-local" wire:model.live="ends_at" data-progress-field class="mt-1 min-h-11 w-full rounded-xl border border-slate-200 px-3 py-2 text-base dark:border-slate-800 dark:bg-slate-950" />
                         @error('ends_at') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
@@ -625,7 +625,7 @@
             @endif
 
             @php($canPublishNow = auth()->user()?->isSuperAdmin() || auth()->user()?->can('aprovar_evento'))
-            <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-6 dark:border-slate-800">
+            <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-6 dark:border-slate-800" data-tour="event-actions">
                 @if ($status !== 'published')
                     <x-ui.button type="button" wire:click="publish">{{ $canPublishNow ? 'Publicar' : 'Enviar para aprovação' }}</x-ui.button>
                     <x-ui.button type="submit" variant="secondary">Salvar rascunho</x-ui.button>

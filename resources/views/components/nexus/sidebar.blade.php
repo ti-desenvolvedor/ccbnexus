@@ -3,6 +3,7 @@
     use App\Models\Administration;
     use App\Models\Approval;
     use App\Models\Event;
+    use App\Models\ImportBatch;
     use App\Models\Location;
     use App\Models\MeetingRoom;
     use App\Models\Parking;
@@ -57,6 +58,7 @@
             wire:navigate
             @click="$store.nexus.ensureSidebarExpandedForNavigation()"
             title="{{ __('Painel') }}"
+            data-tour="dashboard"
             class="sidebar-root"
             :class="($store.nexus.isActiveExact('/') || $store.nexus.isActivePrefix('/dashboard')) ? 'is-active' : null"
             :aria-current="($store.nexus.isActiveExact('/') || $store.nexus.isActivePrefix('/dashboard')) ? 'page' : null"
@@ -204,6 +206,17 @@
             @can('viewAny', Event::class)
                 <x-nexus.sidebar-link :href="route('agenda.events.index')" prefix="/agenda/events">
                     {{ __('Eventos') }}
+                </x-nexus.sidebar-link>
+            @endcan
+
+            @can('create', ImportBatch::class)
+                <x-nexus.sidebar-link :href="route('agenda.imports.create')" prefix="/agenda/importar">
+                    {{ __('Importar eventos') }}
+                </x-nexus.sidebar-link>
+            @endcan
+            @can('viewAny', ImportBatch::class)
+                <x-nexus.sidebar-link :href="route('agenda.imports.index')" prefix="/agenda/importacoes">
+                    {{ __('Histórico de importações') }}
                 </x-nexus.sidebar-link>
             @endcan
 

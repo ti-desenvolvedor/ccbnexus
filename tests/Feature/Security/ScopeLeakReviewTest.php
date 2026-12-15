@@ -3,6 +3,7 @@
 namespace Tests\Feature\Security;
 
 use App\Livewire\Access\AccessRequestList;
+use App\Livewire\Agenda\ImportHistory;
 use App\Livewire\Secretaria\MarkingsReportPage;
 use App\Livewire\Secretaria\MinistryServantsPage;
 use App\Livewire\Secretaria\RegionalNoticeManager;
@@ -10,14 +11,19 @@ use App\Livewire\Secretaria\ScheduleChangeManager;
 use App\Livewire\Secretaria\SpecialCollectionManager;
 use App\Models\AccessRequest;
 use App\Models\Event;
+use App\Models\ImportBatch;
 use App\Models\Regional;
 use App\Models\RegionalScheduleChange;
 use App\Models\RegionalSpecialCollection;
 use App\Models\User;
+use App\Services\Imports\ImportBatchService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class ScopeLeakReviewTest extends TestCase
@@ -156,6 +162,38 @@ class ScopeLeakReviewTest extends TestCase
         } catch (ModelNotFoundException $e) {
             $this->assertSame(RegionalScheduleChange::class, $e->getModel());
         }
+    }
+
+    public function test_importer_cannot_see_or_import_into_another_regional(): void
+    {
+        $home = $this->regional('Casa');
+        $other = $this->regional('Outra');
+        $importer = $this->user($home, ['importar_eventos', 'criar_evento', 'visualizar_evento']);
+        $foreign = ImportBatch::query()->create([
+            'type' => ImportBatch::TYPE_EVENTS,
+            'user_id' => $this->user($other, ['importar_eventos', 'criar_evento'])->id,
+            'regional_id' => $other->id,
+            'original_name' => 'agenda-alheia.xlsx',
+            'stored_path' => '',
+            'file_hash' => str_repeat('a', 64),
+            'status' => ImportBatch::STATUS_REVIEW,
+        ]);
+
+        $this->assertFalse($importer->can('view', $foreign));
+        $this->assertFalse($importer->can('review', $foreign));
+        $this->actingAs($importer)->get(route('agenda.imports.show', $foreign))->assertForbidden();
+
+        session(['nexus.active_regional_id' => $home->id]);
+        Livewire::test(ImportHistory::class)->assertDontSee('agenda-alheia.xlsx');
+
+        Storage::fake('local');
+        $this->expectException(HttpException::class);
+        app(ImportBatchService::class)->createFromUpload(
+            $importer,
+            UploadedFile::fake()->createWithContent('a.csv', "tipo_evento,data,inicio\nbatismo,14/03/2027,09:00\n"),
+            $other->id,
+            null,
+        );
     }
 
     /**

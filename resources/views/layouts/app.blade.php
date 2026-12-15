@@ -76,6 +76,7 @@
                             type="button"
                             class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[rgb(var(--topbar-text)/1)] hover:bg-[rgb(var(--topbar-muted)/0.14)] lg:hidden"
                             @click="$store.nexus.toggleSidebar()"
+                            data-tour="menu-toggle"
                             aria-label="{{ __('Abrir menu') }}"
                         >
                             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -86,13 +87,14 @@
                         <button
                             type="button"
                             class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[rgb(var(--topbar-text)/1)] hover:bg-[rgb(var(--topbar-muted)/0.14)] md:hidden"
+                            data-tour="search"
                             aria-label="{{ __('Buscar páginas e ações') }}"
                             onclick="window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))"
                         >
                             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linecap="round" d="M21 21l-4.3-4.3M11 18a7 7 0 100-14 7 7 0 000 14z" /></svg>
                         </button>
 
-                        <div class="hidden min-w-0 flex-1 md:block">
+                        <div class="hidden min-w-0 flex-1 md:block" data-tour="search">
                             <button
                                 type="button"
                                 class="flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm shadow-sm"
@@ -124,11 +126,13 @@
                                     data-url="{{ \App\Support\InternalUrl::fromRequest() }}"
                                     data-route="{{ request()->route()?->getName() ?? '' }}"
                                 ></div>
-                                <x-nexus.pin-page :title="$chromePageTitle" />
-                                <x-nexus.chrome-nav />
+                                <div class="flex items-center gap-0.5 sm:gap-2" data-tour="shortcuts">
+                                    <x-nexus.pin-page :title="$chromePageTitle" />
+                                    <x-nexus.chrome-nav />
+                                </div>
                             @endauth
 
-                            <div class="relative" x-data="{ open: false }">
+                            <div class="relative" x-data="{ open: false }" data-tour="appearance">
                                 <button
                                     type="button"
                                     class="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-sm font-semibold text-[rgb(var(--topbar-text)_/_1)] hover:bg-[rgb(var(--topbar-muted)_/_0.12)] sm:min-w-0 sm:px-3"
@@ -202,9 +206,25 @@
                                 </svg>
                             </button>
 
-                            <x-nexus.notifications-menu />
+                            <button
+                                type="button"
+                                data-tour="help"
+                                class="hidden min-h-11 min-w-11 items-center justify-center rounded-lg text-[rgb(var(--topbar-text)/1)] hover:bg-[rgb(var(--topbar-muted)/0.14)] sm:inline-flex"
+                                x-on:click="window.dispatchEvent(new CustomEvent('nexus-tutorials-open'))"
+                                aria-label="{{ __('Ajuda e tutoriais') }}"
+                                title="{{ __('Ajuda e tutoriais') }}"
+                            >
+                                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="9" stroke-width="2" />
+                                    <path stroke-width="2" stroke-linecap="round" d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2M12 17h.01" />
+                                </svg>
+                            </button>
 
-                            <div class="relative" x-data="{ open:false }">
+                            <div data-tour="notifications">
+                                <x-nexus.notifications-menu />
+                            </div>
+
+                            <div class="relative" x-data="{ open:false }" data-tour="account">
                                 <button
                                     type="button"
                                     class="inline-flex min-h-11 items-center gap-2 rounded-xl border px-2 text-sm hover:bg-[rgb(var(--topbar-muted)/0.10)]"
@@ -237,6 +257,7 @@
                                     role="menu"
                                 >
                                     <a href="{{ route('profile') }}" wire:navigate @click="open=false" class="flex min-h-11 items-center px-3 hover:bg-[rgb(var(--topbar-muted)/0.10)]" role="menuitem">{{ __('Perfil') }}</a>
+                                    <button type="button" @click="open=false; $nextTick(() => window.dispatchEvent(new CustomEvent('nexus-tutorials-open')))" class="flex min-h-11 w-full items-center px-3 text-left hover:bg-[rgb(var(--topbar-muted)/0.10)]" role="menuitem">{{ __('Tutoriais e ajuda') }}</button>
                                     <form method="POST" action="{{ route('logout') }}">
                                         @csrf
                                         <button type="submit" class="flex min-h-11 w-full items-center px-3 text-left hover:bg-[rgb(var(--topbar-muted)/0.10)]">{{ __('Sair') }}</button>
@@ -248,7 +269,7 @@
 
                     @auth
                         <div class="border-t px-4 py-2 sm:px-6 lg:px-8" style="border-color: rgb(var(--topbar-border) / 0.80); background-color: rgb(var(--topbar-bg) / 0.55);">
-                            <div class="mx-auto w-full max-w-full">
+                            <div class="mx-auto w-full max-w-full" data-tour="context">
                                 <livewire:context.organizational-context-selector :compact="true" />
                             </div>
                         </div>
@@ -285,6 +306,7 @@
 
         @auth
             <x-nexus.command-palette />
+            <livewire:shell.welcome-tour />
         @endauth
 
         <x-nexus.dialog />

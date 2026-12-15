@@ -66,6 +66,7 @@ Ordem fixa em cada entrega:
 | Reservas                    | `room_reservations` (status, aprovação, notas) | Conflitos em Service; endurecer race/lock |
 | Eventos / agenda            | `events`, RSVP, papéis, aprovações morph, WhatsApp | Livewire EventForm/List + ApprovalsQueue; canais `include_on_baptism_list` / WA |
 | Secretaria / boletim        | `baptism_list_reports`, notices/changes/collections, `whatsapp_groups` | Lista PDF + Marcações; confirmação da revisão (rascunho → validada); seed Agenda Excel 2026 Embu |
+| Importações                 | `import_batches` / `import_rows` / `import_batch_steps`; wizard `/agenda/importar` + histórico `/agenda/importacoes` | Planilha modelo xlsx por regional; processamento em blocos (UI ou fila `imports`); conflitos manter/substituir/editar com justificativa e log. Contatos + exportação Google Contacts: adiado |
 | Públicos                    | Taxonomia `public_groups/subgroups/departments/positions` + pivot evento | `audiences` plano ainda coexiste (deprecar); presets por tipo |
 | Contexto ativo              | `OrganizationalContextService` + middleware `nexus.context` | Promover seletor ao chrome global (topbar) |
 | Auditoria                   | Spatie Activity Log em vários models | Inclui User/AccessRequest/Approval + catálogo público |

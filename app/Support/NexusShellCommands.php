@@ -26,6 +26,18 @@ final class NexusShellCommands
             'keywords' => 'dashboard painel inicio g d',
             'keys' => 'd',
         ];
+        $commands[] = [
+            'id' => 'welcome-tour',
+            'label' => __('Tour pelo painel'),
+            'href' => route('dashboard', ['tour' => NexusTutorials::PANEL]),
+            'keywords' => 'tour ajuda boas-vindas onboarding onde fica guia',
+        ];
+        $commands[] = [
+            'id' => 'tutorials',
+            'label' => __('Tutoriais e ajuda'),
+            'href' => route('dashboard', ['tutoriais' => 1]),
+            'keywords' => 'ajuda tutorial tutoriais demonstração como usar',
+        ];
 
         $commands[] = [
             'id' => 'inbox',
@@ -80,7 +92,21 @@ final class NexusShellCommands
                     'href' => route('agenda.events.create'),
                     'keywords' => 'criar evento n e',
                 ];
+                $commands[] = [
+                    'id' => 'event-demo',
+                    'label' => __('Demonstração: cadastrar um evento'),
+                    'href' => route('agenda.events.create', ['tour' => NexusTutorials::EVENT_CREATE]),
+                    'keywords' => 'tutorial como cadastrar criar evento passo a passo exemplo ajuda',
+                ];
             }
+        }
+        if ($user->can('create', \App\Models\ImportBatch::class)) {
+            $commands[] = [
+                'id' => 'import-events',
+                'label' => __('Importar eventos de planilha'),
+                'href' => route('agenda.imports.create'),
+                'keywords' => 'importar planilha excel xlsx csv eventos',
+            ];
         }
         if ($user->can('viewAny', RoomReservation::class)) {
             $commands[] = [
