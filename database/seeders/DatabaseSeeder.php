@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             PublicAudienceTaxonomySeeder::class,
             DevAdminUserSeeder::class,
             RegionalEmbuArtesAgenda2026Seeder::class,
+            RegionalEmbuArtesAgenda2027Seeder::class,
             EmbuMinistryServantsSeeder::class,
         ]);
     }

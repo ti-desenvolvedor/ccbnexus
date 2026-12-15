@@ -12,3 +12,10 @@ paths = [
   '''\.env\.example$''',
   '''\.cursor/mcp\.task-master\.example\.json$''',
 ]
+
+[[allowlists]]
+description = "Agenda Excel import keys (meta->excel_key) are slugs, not secrets"
+regexTarget = "line"
+regexes = [
+  '''meta->excel_key''',
+]

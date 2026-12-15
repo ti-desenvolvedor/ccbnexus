@@ -44,8 +44,13 @@ class RecurrenceHorizon
         foreach ($query->get() as $event) {
             $until = Carbon::parse($event->recurrence_until)->startOfDay();
             $extended = false;
+            $sourceYear = (int) (($event->meta['calendar_year_source'] ?? 0));
 
-            if ($until->month === 12 && $until->day === 31 && $until->lt($horizon)) {
+            // Séries da agenda anual fecham no próprio ano. Não prolongar 2026 para 2027:
+            // a nomenclatura e as regras mudam, e Santa Ceia 2027 espera planilha própria.
+            $closedCalendarYear = $sourceYear > 0 && (int) $until->year === $sourceYear;
+
+            if (! $closedCalendarYear && $until->month === 12 && $until->day === 31 && $until->lt($horizon)) {
                 $event->recurrence_until = $horizon->toDateString();
                 $event->save();
                 $extended = true;

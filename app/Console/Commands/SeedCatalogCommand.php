@@ -7,6 +7,7 @@ use Database\Seeders\EmbuMinistryServantsSeeder;
 use Database\Seeders\EventTypeAudiencePresetSeeder;
 use Database\Seeders\RegionalBaptismListNoticesSeeder;
 use Database\Seeders\RegionalEmbuArtesAgenda2026Seeder;
+use Database\Seeders\RegionalEmbuArtesAgenda2027Seeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Console\Command;
 
@@ -23,6 +24,7 @@ class SeedCatalogCommand extends Command
             CcbReferenceDataSeeder::class,
             EventTypeAudiencePresetSeeder::class,
             RegionalEmbuArtesAgenda2026Seeder::class,
+            RegionalEmbuArtesAgenda2027Seeder::class,
             RegionalBaptismListNoticesSeeder::class,
             EmbuMinistryServantsSeeder::class,
         ];

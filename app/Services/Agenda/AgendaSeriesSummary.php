@@ -42,10 +42,14 @@ class AgendaSeriesSummary
         'piedade-ensinamentos' => ['title' => 'Reunião de Ensinamentos da Obra da Piedade', 'order' => 80],
         'organistas' => ['title' => 'Reunião para Organistas', 'order' => 90],
         'ra' => ['title' => 'Reunião das Administrações (RA)', 'order' => 100],
+        'rrp' => ['title' => 'Reunião Regional Prévia (RRP)', 'order' => 105],
+        'rra' => ['title' => 'Reunião Regional Ministerial Administrativa (RRA)', 'order' => 108],
         'rrm' => ['title' => 'Reunião Regional Ministerial (RRM)', 'order' => 110],
         'rga' => ['title' => 'Reunião Geral da Administração', 'order' => 120],
         'rco' => ['title' => 'Reunião de Conscientização e Orientação (RCO)', 'order' => 130],
         'rma' => ['title' => 'Reunião do Ministério e Administração (RMA)', 'order' => 140],
+        'rla' => ['title' => 'RLA - Reunião do Ministério e Administração', 'order' => 142],
+        'rlm' => ['title' => 'RLM - Reunião Local Ministerial', 'order' => 144],
         'santa-ceia' => ['title' => 'Santa Ceia', 'order' => 150],
         'reunioes' => ['title' => 'Reuniões', 'order' => 160],
     ];
@@ -61,6 +65,7 @@ class AgendaSeriesSummary
         'ea-kennedy' => 'Jardim Presidente Kennedy – Embu das Artes',
         'ea-santa-tereza' => 'Jardim Santa Tereza – Embu das Artes',
         'ea-vista-alegre' => 'Jardim Vista Alegre – Embu das Artes',
+        'ea-angela' => 'Jardim Ângela – Embu das Artes',
         'eg-central' => 'Embu-Guaçu - Central',
         'eg-cipo' => 'Cipó-Guaçu – Embu-Guaçu',
         'its-jacira' => 'Jardim Jacira – Itapecerica da Serra',
@@ -91,7 +96,10 @@ class AgendaSeriesSummary
      */
     public function compose(int $year = 2026): array
     {
-        $rows = $this->expandDateLists(require database_path('seeders/data/agenda_embu_artes_2026.php'));
+        $file = $year >= 2027
+            ? 'seeders/data/agenda_embu_artes_2027.php'
+            : 'seeders/data/agenda_embu_artes_2026.php';
+        $rows = $this->expandDateLists(require database_path($file));
         $grouped = [];
 
         foreach ($rows as $row) {
@@ -211,10 +219,14 @@ class AgendaSeriesSummary
             $type === 'reuniao-obra-piedade' => 'piedade-ensinamentos',
             $type === 'reuniao-organistas' => 'organistas',
             $type === 'ra' => 'ra',
+            $type === 'rrp' => 'rrp',
+            $type === 'rra' => 'rra',
             $type === 'rrm' => 'rrm',
             $type === 'rga' => 'rga',
             $type === 'rco' => 'rco',
             $type === 'rma' => 'rma',
+            $type === 'rla' => 'rla',
+            $type === 'rlm' => 'rlm',
             $type === 'santa-ceia' => 'santa-ceia',
             default => 'reunioes',
         };

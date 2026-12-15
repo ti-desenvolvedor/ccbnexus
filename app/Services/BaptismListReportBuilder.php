@@ -25,10 +25,14 @@ class BaptismListReportBuilder
         'organistas' => 50,
         'obra-piedade' => 60,
         'ra' => 70,
+        'rra' => 72,
+        'rrp' => 74,
         'rrm' => 80,
         'rga' => 90,
         'rco' => 100,
         'rma' => 110,
+        'rla' => 112,
+        'rlm' => 114,
         'santa-ceia' => 120,
         'coletas-especiais' => 130,
         'alteracoes' => 140,
@@ -45,10 +49,14 @@ class BaptismListReportBuilder
         'organistas' => 'Reunião Técnica para Organistas',
         'obra-piedade' => 'Reunião de Ensinamentos da Obra da Piedade',
         'ra' => 'Reunião das Administrações (RA)',
+        'rra' => 'Reunião Regional Ministerial Administrativa (RRA)',
+        'rrp' => 'Reunião Regional Prévia (RRP)',
         'rrm' => 'Reunião Regional Ministerial (RRM)',
         'rga' => 'Reunião Geral da Administração',
         'rco' => 'Reunião de Conscientização e Orientação (RCO)',
         'rma' => 'Reunião do Ministério e Administração - RMA',
+        'rla' => 'RLA - Reunião do Ministério e Administração',
+        'rlm' => 'RLM - Reunião Local Ministerial',
         'santa-ceia' => 'Santa Ceias',
         'coletas-especiais' => 'Coletas especiais',
         'alteracoes' => 'Alterações',
@@ -73,19 +81,19 @@ class BaptismListReportBuilder
      * título + texto “No dia … haverá essa reunião…”, sem tabela de agenda.
      */
     public const NARRATIVE_MEETING_SECTIONS = [
-        'organistas', 'obra-piedade', 'ra', 'rrm', 'rga',
+        'organistas', 'obra-piedade', 'ra', 'rra', 'rrp', 'rrm', 'rga',
     ];
 
     /**
      * Reuniões com intro de público + tabela data/hora/local (RCO / RMA no modelo).
      */
     public const INTRO_LIST_MEETING_SECTIONS = [
-        'rco', 'rma',
+        'rco', 'rma', 'rla', 'rlm',
     ];
 
     /** @deprecated use NARRATIVE_MEETING_SECTIONS + INTRO_LIST_MEETING_SECTIONS */
     public const MEETING_SECTIONS = [
-        'organistas', 'obra-piedade', 'ra', 'rrm', 'rga', 'rco', 'rma',
+        'organistas', 'obra-piedade', 'ra', 'rra', 'rrp', 'rrm', 'rga', 'rco', 'rma', 'rla', 'rlm',
     ];
 
     /** Secções só texto (sem linha de agenda). */
@@ -97,6 +105,8 @@ class BaptismListReportBuilder
     public const DEFAULT_AUDIENCE_INTROS = [
         'rco' => 'Para os irmãos Anciães, Diáconos, Cooperadores do Ofício Ministerial, Cooperadores de Jovens e Menores, Colaboradores da Administração, Porteiros e Auxiliares da Porta, irmãos e irmãs do Fundo Bíblico, Encarregados de Orquestra Regionais e Locais, Instrutores e Instrutoras da Música, Examinadoras, irmãs da Obra da Piedade, Colaboradoras do Espaço Bíblico Infantil, Auxiliares de Jovens e Menores, Intérpretes e candidatos(as) de LIBRAS dos seus respectivos municípios.',
         'rma' => 'Para os irmãos Anciães, Diáconos, Cooperadores do Ofício Ministerial, Cooperadores de Jovens e Menores, Administradores Estatutários e Conselho Fiscal e Colaboradores.',
+        'rla' => 'Para os irmãos Anciães, Diáconos, Cooperadores do Ofício Ministerial, Cooperadores de Jovens e Menores, Administradores Estatutários e Conselho Fiscal e Colaboradores.',
+        'rlm' => 'Para os irmãos Anciães, Diáconos, Cooperadores do Ofício Ministerial e Cooperadores de Jovens e Menores.',
     ];
 
     /**
@@ -454,7 +464,11 @@ class BaptismListReportBuilder
                     'santa-ceia' => 'santa-ceia',
                     'rco' => 'rco',
                     'rma' => 'rma',
+                    'rla' => 'rla',
+                    'rlm' => 'rlm',
                     'ra' => 'ra',
+                    'rra' => 'rra',
+                    'rrp' => 'rrp',
                     'rrm' => 'rrm',
                     'rga' => 'rga',
                     'reuniao' => 'reunioes',

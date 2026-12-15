@@ -13,7 +13,7 @@ use Illuminate\Console\Command;
 class AgendaSeriesSummaryPdfCommand extends Command
 {
     protected $signature = 'nexus:agenda-resumo-pdf
-                            {--year=2026 : Ano da agenda}
+                            {--year=2027 : Ano da agenda}
                             {--output= : Caminho absoluto do PDF}
                             {--resumo : Só a listagem por séries, sem o caderno}';
 

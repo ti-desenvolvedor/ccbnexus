@@ -47,6 +47,30 @@ class EventTypeAudiencePresetSeeder extends Seeder
                 'layout' => 'intro_list',
                 'group' => 'rma',
             ],
+            'rla' => [
+                'paragraph' => '',
+                'positions' => ['anciao', 'cooperador', 'presidente', 'secretario'],
+                'layout' => 'intro_list',
+                'group' => 'rla',
+            ],
+            'rlm' => [
+                'paragraph' => '',
+                'positions' => ['anciao', 'cooperador', 'diacono'],
+                'layout' => 'intro_list',
+                'group' => 'rlm',
+            ],
+            'rra' => [
+                'paragraph' => 'No dia {day_month}, {weekday}, às {time} horas, haverá essa reunião na casa de oração {location}, para os irmãos Anciães, Diáconos, Cooperadores do Ofício Ministerial, Cooperadores de Jovens e Menores, Administradores Estatutários, Conselho Fiscal e Colaboradores, de todos os municípios que compõem a Regional.',
+                'positions' => ['presidente', 'secretario', 'anciao'],
+                'layout' => 'narrative',
+                'group' => 'reunioes-regionais',
+            ],
+            'rrp' => [
+                'paragraph' => 'No dia {day_month}, {weekday}, às {time} horas, haverá a reunião regional prévia na casa de oração {location}.',
+                'positions' => ['presidente', 'secretario', 'anciao'],
+                'layout' => 'narrative',
+                'group' => 'reunioes-regionais',
+            ],
             // Textos alinhados ao PDF modelo 2026-10-15 LISTA_DE_BATISMOS_REA_R00
             'reuniao-organistas' => [
                 'paragraph' => 'No dia {day_month}, {weekday}, às {time} horas, haverá essa reunião na casa de oração {location}, para as irmãs organistas e candidatas de toda a Regional {regional}. As organistas que tocam nas Reuniões de Jovens e Menores devem priorizar participar do Ensaio para seu aprimoramento.',

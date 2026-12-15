@@ -272,6 +272,53 @@ class EventRecurrenceService
     }
 
     /**
+     * Alinha as ocorrências com a regra do pai sem recriar as que continuam válidas:
+     * remove só as datas que saíram da regra (ou passaram de recurrence_until),
+     * atualiza título/tipo nas restantes e cria as que faltam.
+     * Escalas, confirmações e avisos das datas mantidas não se perdem.
+     *
+     * @return array{removed: int, created: int}
+     */
+    public function reconcileOccurrences(Event $event): array
+    {
+        if ($event->is_occurrence || $event->parent_event_id) {
+            return ['removed' => 0, 'created' => 0];
+        }
+
+        $planned = collect($this->plannedChildStarts($event))
+            ->map(fn (Carbon $at): string => $at->format('Y-m-d H:i'))
+            ->flip();
+
+        $removed = 0;
+        DB::transaction(function () use ($event, $planned, &$removed) {
+            $children = Event::query()
+                ->where('parent_event_id', $event->id)
+                ->where('is_occurrence', true)
+                ->get(['id', 'starts_at']);
+
+            $stale = $children
+                ->filter(fn (Event $child): bool => ! $planned->has(Carbon::parse($child->starts_at)->format('Y-m-d H:i')))
+                ->pluck('id')
+                ->all();
+
+            if ($stale !== []) {
+                $removed = Event::query()->whereKey($stale)->delete();
+            }
+
+            Event::query()
+                ->where('parent_event_id', $event->id)
+                ->where('is_occurrence', true)
+                ->update([
+                    'title' => $event->title,
+                    'event_type_id' => $event->event_type_id,
+                    'meta' => $event->meta === null ? null : json_encode($event->meta),
+                ]);
+        });
+
+        return ['removed' => $removed, 'created' => $this->ensureOccurrences($event)];
+    }
+
+    /**
      * Cria ocorrências em falta até recurrence_until, sem apagar as que já existem.
      */
     public function ensureOccurrences(Event $event): int
