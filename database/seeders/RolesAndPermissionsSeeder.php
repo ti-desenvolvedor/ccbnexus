@@ -23,6 +23,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'aprovar_evento',
             'cancelar_evento',
             'visualizar_evento',
+            'importar_eventos',
 
             // Usuários / acesso
             'gerenciar_usuarios',
@@ -71,6 +72,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'criar_evento',
                 'editar_evento',
                 'visualizar_evento',
+                'importar_eventos',
                 'aprovar_acesso',
                 'gerenciar_avisos',
                 'gerenciar_mensagens_sistema',
