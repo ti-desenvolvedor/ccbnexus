@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Livewire\Agenda\EventList;
 use App\Models\Event;
 use App\Models\EventType;
+use App\Models\Location;
 use App\Models\Regional;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -37,7 +38,7 @@ class AgendaViewsTest extends TestCase
             'is_occurrence' => false,
             'created_by' => $user->id,
         ]);
-        Event::query()->create([
+        $occurrence = Event::query()->create([
             'regional_id' => $regional->id,
             'title' => 'Ocorrencia de outubro',
             'starts_at' => '2026-10-20 19:00:00',
@@ -85,7 +86,8 @@ class AgendaViewsTest extends TestCase
             ->assertSeeHtml('layout=agenda');
 
         $html = $component->html();
-        $this->assertStringContainsString('openQuickEdit('.$parent->id.')', $html);
+        $this->assertStringContainsString('openQuickEdit('.$occurrence->id.')', $html);
+        $this->assertStringNotContainsString('openQuickEdit('.$parent->id.')', $html);
     }
 
     public function test_pdf_button_stays_disabled_without_one_regional(): void
@@ -402,11 +404,11 @@ class AgendaViewsTest extends TestCase
             'regional_id' => $regional->id,
             'is_super_admin' => true,
         ]);
-        $casaA = \App\Models\Location::query()->create([
+        $casaA = Location::query()->create([
             'regional_id' => $regional->id,
             'name' => 'Casa A',
         ]);
-        $casaB = \App\Models\Location::query()->create([
+        $casaB = Location::query()->create([
             'regional_id' => $regional->id,
             'name' => 'Casa B',
         ]);

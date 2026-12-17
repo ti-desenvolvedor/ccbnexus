@@ -553,6 +553,52 @@
                             @endif
                         </div>
                     @endif
+
+                    @if ($seriesExceptions->isNotEmpty())
+                        <section aria-labelledby="series-exceptions-title" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+                            <h3 id="series-exceptions-title" class="font-semibold">Datas alteradas nesta série</h3>
+                            <p class="mt-1">Estas datas foram remarcadas ou canceladas uma a uma. Ficam como estão mesmo que mude a regra acima.</p>
+                            <ul class="mt-3 divide-y divide-amber-200 dark:divide-amber-900">
+                                @foreach ($seriesExceptions as $exception)
+                                    @php
+                                        $tz = config('app.timezone');
+                                        $original = $exception->recurrence_original_starts_at->timezone($tz)->format('d/m/Y H:i');
+                                        $current = $exception->starts_at->timezone($tz)->format('d/m/Y H:i');
+                                    @endphp
+                                    <li wire:key="series-exception-{{ $exception->id }}" class="py-2">
+                                        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                                            <div>
+                                                @if ($exception->status === 'cancelled')
+                                                    <p><strong>{{ $original }}</strong> · cancelada</p>
+                                                @else
+                                                    <p><strong>{{ $original }}</strong> → <strong>{{ $current }}</strong></p>
+                                                @endif
+                                                @if ($exception->recurrence_exception_reason)
+                                                    <p class="text-xs">Motivo: {{ $exception->recurrence_exception_reason }}</p>
+                                                @endif
+                                            </div>
+                                            @can('update', $exception)
+                                                @if ($restoringOccurrenceId !== $exception->id)
+                                                    <button type="button" wire:click="startRestoreOccurrence({{ $exception->id }})" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-amber-200 px-3 text-sm font-semibold dark:border-amber-900">Voltar à data da série</button>
+                                                @endif
+                                            @endcan
+                                        </div>
+                                        @if ($restoringOccurrenceId === $exception->id)
+                                            <div class="mt-2 grid gap-2">
+                                                <label for="restore-reason-{{ $exception->id }}" class="text-xs font-semibold">Motivo para voltar a {{ $original }}</label>
+                                                <textarea id="restore-reason-{{ $exception->id }}" wire:model="occurrenceRestoreReason" rows="2" class="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"></textarea>
+                                                @error('occurrenceRestoreReason') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
+                                                <div class="flex flex-wrap gap-2">
+                                                    <button type="button" wire:click="restoreOccurrence" wire:loading.attr="disabled" class="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700">Confirmar</button>
+                                                    <button type="button" wire:click="$set('restoringOccurrenceId', null)" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">Desistir</button>
+                                                </div>
+                                            </div>
+                                        @endif
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </section>
+                    @endif
                 </div>
             @endif
 

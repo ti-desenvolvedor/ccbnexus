@@ -133,6 +133,7 @@ O cadastro plano de “público” (`Audience` com nome/slug apenas) é **insufi
 | Feito | RBAC escopado Opção B (`scoped_role_assignments`, `events.administration_id`, tipos `allowed_scopes`, personas/matriz de teste) |
 | Feito | **LUP** — Laravel **13.42.0** (composer + prefixes SESSION/CACHE/REDIS; CSRF via PreventRequestForgery; skeleton legado) |
 | Feito | **IMP** — importação de eventos por planilha (`importar_eventos`): upload → processamento com timeline/percentual → revisão de conflitos (manter/substituir/editar) → confirmação com justificativa; histórico e log por linha. Contatos e exportação Google Contacts adiados |
+| Feito | **OCC** — alterar só uma data de evento recorrente: remarcar, cancelar ou voltar à série pelo drawer da agenda (motivo obrigatório + activity log); a série guarda por reconciliação e não desfaz exceções; lista «Datas alteradas nesta série» na aba Recorrência |
 | Próximo | **DUR** — duração/término no agendamento (UX sobre `starts_at`/`ends_at`); depois retirar CRUD `audiences`; pessoas N:N; casa de oração como dono de evento/aviso |
 
 ### Impeccable (UI)

@@ -57,9 +57,9 @@
                                     };
                                 @endphp
                                 @if (! empty($canUpdate[$block['editId']]))
-                                    <button type="button" wire:click.stop="openQuickEdit({{ (int) $block['editId'] }})" class="mb-1 block w-full truncate rounded-lg px-1 py-1 text-left font-semibold {{ $tone }}">{{ $block['time'] }} {{ $block['title'] }}@if ($block['status']) · {{ $block['status'] }} @endif</button>
+                                    <button type="button" wire:click.stop="openQuickEdit({{ (int) $block['eventId'] }})" class="mb-1 block w-full truncate rounded-lg px-1 py-1 text-left font-semibold {{ $tone }}">{{ $block['time'] }} {{ $block['title'] }}@if ($block['status']) · {{ $block['status'] }} @endif @if (! empty($block['rescheduled'])) · Remarcada @endif</button>
                                 @else
-                                    <div class="mb-1 truncate rounded-lg px-1 py-1 font-semibold {{ $tone }}">{{ $block['time'] }} {{ $block['title'] }}@if ($block['status']) · {{ $block['status'] }} @endif</div>
+                                    <div class="mb-1 truncate rounded-lg px-1 py-1 font-semibold {{ $tone }}">{{ $block['time'] }} {{ $block['title'] }}@if ($block['status']) · {{ $block['status'] }} @endif @if (! empty($block['rescheduled'])) · Remarcada @endif</div>
                                 @endif
                             @endforeach
                         </td>

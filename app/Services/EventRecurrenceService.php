@@ -6,6 +6,7 @@ use App\Models\Event;
 use App\Services\Recurrence\MonthlyNthRecurrencePlanner;
 use App\Services\Recurrence\YearlyRecurrencePlanner;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class EventRecurrenceService
@@ -14,6 +15,39 @@ class EventRecurrenceService
 
     /** Cobre o ano da série e o ano seguinte (semanal). */
     public const MAX_WEEKLY_CHILD_OCCURRENCES = 120;
+
+    /** Campos copiados do pai para cada ocorrência. */
+    protected const SERIES_FIELDS = [
+        'regional_id',
+        'administration_id',
+        'title',
+        'description',
+        'event_type_id',
+        'location_id',
+        'meeting_room_id',
+        'status',
+        'created_by',
+        'attendance_mode',
+        'expected_attendees',
+        'needs_sound_controller',
+        'needs_av',
+        'needs_parking',
+        'needs_meals',
+        'meal_coffee',
+        'meal_lunch',
+        'meal_snack',
+        'meal_dinner',
+        'needs_nursing',
+        'needs_valet',
+        'needs_other_materials',
+        'other_materials_note',
+        'include_on_baptism_list',
+        'has_libras',
+        'whatsapp_enabled',
+        'whatsapp_notice_template_id',
+        'dress_code',
+        'meta',
+    ];
 
     public function __construct(
         protected MonthlyNthRecurrencePlanner $monthlyNth,
@@ -274,8 +308,10 @@ class EventRecurrenceService
     /**
      * Alinha as ocorrências com a regra do pai sem recriar as que continuam válidas:
      * remove só as datas que saíram da regra (ou passaram de recurrence_until),
-     * atualiza título/tipo nas restantes e cria as que faltam.
+     * propaga os dados da série às restantes e cria as que faltam.
      * Escalas, confirmações e avisos das datas mantidas não se perdem.
+     * Exceções (remarcadas/canceladas isoladamente) ficam enquanto a série for recorrente
+     * e mantêm data, local e situação próprios.
      *
      * @return array{removed: int, created: int}
      */
@@ -286,7 +322,7 @@ class EventRecurrenceService
         }
 
         $planned = collect($this->plannedChildStarts($event))
-            ->map(fn (Carbon $at): string => $at->format('Y-m-d H:i'))
+            ->map(fn (Carbon $at): string => $this->slotKey($at))
             ->flip();
 
         $removed = 0;
@@ -294,10 +330,17 @@ class EventRecurrenceService
             $children = Event::query()
                 ->where('parent_event_id', $event->id)
                 ->where('is_occurrence', true)
-                ->get(['id', 'starts_at']);
+                ->get(['id', 'starts_at', 'ends_at', 'status', 'recurrence_original_starts_at']);
 
             $stale = $children
-                ->filter(fn (Event $child): bool => ! $planned->has(Carbon::parse($child->starts_at)->format('Y-m-d H:i')))
+                ->filter(function (Event $child) use ($planned): bool {
+                    if ($planned->isEmpty()) {
+                        return true;
+                    }
+
+                    return $child->recurrence_original_starts_at === null
+                        && ! $planned->has($this->slotKey($child->starts_at));
+                })
                 ->pluck('id')
                 ->all();
 
@@ -305,14 +348,8 @@ class EventRecurrenceService
                 $removed = Event::query()->whereKey($stale)->delete();
             }
 
-            Event::query()
-                ->where('parent_event_id', $event->id)
-                ->where('is_occurrence', true)
-                ->update([
-                    'title' => $event->title,
-                    'event_type_id' => $event->event_type_id,
-                    'meta' => $event->meta === null ? null : json_encode($event->meta),
-                ]);
+            $kept = $children->reject(fn (Event $child): bool => in_array($child->id, $stale, true));
+            $this->propagateSeriesFields($event, $kept);
         });
 
         return ['removed' => $removed, 'created' => $this->ensureOccurrences($event)];
@@ -320,6 +357,7 @@ class EventRecurrenceService
 
     /**
      * Cria ocorrências em falta até recurrence_until, sem apagar as que já existem.
+     * O dia previsto de uma exceção não volta a ser criado.
      */
     public function ensureOccurrences(Event $event): int
     {
@@ -332,11 +370,19 @@ class EventRecurrenceService
             return 0;
         }
 
-        $existing = Event::query()
+        $children = Event::query()
             ->where('parent_event_id', $event->id)
             ->where('is_occurrence', true)
-            ->pluck('starts_at')
-            ->map(fn ($at): string => Carbon::parse($at)->format('Y-m-d H:i'))
+            ->get(['id', 'starts_at', 'recurrence_original_starts_at']);
+
+        $existing = $children
+            ->whereNull('recurrence_original_starts_at')
+            ->map(fn (Event $child): string => $this->slotKey($child->starts_at))
+            ->flip();
+
+        $exceptionDays = $children
+            ->whereNotNull('recurrence_original_starts_at')
+            ->map(fn (Event $child): string => Carbon::parse($child->recurrence_original_starts_at)->format('Y-m-d'))
             ->flip();
 
         $event->loadMissing('publicPositions');
@@ -345,8 +391,7 @@ class EventRecurrenceService
         $created = 0;
 
         foreach ($starts as $occStart) {
-            $key = $occStart->format('Y-m-d H:i');
-            if ($existing->has($key)) {
+            if ($existing->has($this->slotKey($occStart)) || $exceptionDays->has($occStart->format('Y-m-d'))) {
                 continue;
             }
 
@@ -416,42 +461,87 @@ class EventRecurrenceService
     }
 
     /**
+     * Só os campos carregados no pai: um pai recém-criado não traz os defaults da BD,
+     * e copiar null violaria colunas NOT NULL.
+     *
+     * @return array<string, mixed>
+     */
+    protected function seriesAttributes(Event $event): array
+    {
+        $loaded = array_intersect(self::SERIES_FIELDS, array_keys($event->getAttributes()));
+
+        return $event->only(array_values($loaded));
+    }
+
+    protected function slotKey(\DateTimeInterface|string $at): string
+    {
+        return Carbon::parse($at)->format('Y-m-d H:i');
+    }
+
+    /**
+     * @param  Collection<int, Event>  $children
+     */
+    protected function propagateSeriesFields(Event $event, Collection $children): void
+    {
+        if ($children->isEmpty()) {
+            return;
+        }
+
+        $base = $this->seriesAttributes($event);
+        $base['meta'] = $event->meta === null ? null : json_encode($event->meta);
+
+        [$regular, $own] = $children->partition(
+            fn (Event $child): bool => $child->recurrence_original_starts_at === null && $child->status !== 'cancelled'
+        );
+
+        if ($regular->isNotEmpty()) {
+            Event::query()->whereKey($regular->pluck('id')->all())->update($base);
+
+            $duration = Carbon::parse($event->starts_at)->diffInSeconds(Carbon::parse($event->ends_at));
+            foreach ($regular as $child) {
+                $ends = Carbon::parse($child->starts_at)->addSeconds($duration);
+                if (! $ends->equalTo(Carbon::parse($child->ends_at))) {
+                    Event::query()->whereKey($child->id)->update(['ends_at' => $ends]);
+                }
+            }
+        }
+
+        if ($own->isNotEmpty()) {
+            Event::query()
+                ->whereKey($own->pluck('id')->all())
+                ->update(collect($base)->except(['location_id', 'meeting_room_id', 'status'])->all());
+        }
+
+        $event->loadMissing('publicPositions');
+        $positionIds = $event->publicPositions->pluck('id')->all();
+        $childIds = $children->pluck('id')->all();
+        DB::table('event_public_position')->whereIn('event_id', $childIds)->delete();
+        if ($positionIds !== []) {
+            $now = now();
+            $rows = [];
+            foreach ($childIds as $childId) {
+                foreach ($positionIds as $positionId) {
+                    $rows[] = [
+                        'event_id' => $childId,
+                        'public_position_id' => $positionId,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+            }
+            foreach (array_chunk($rows, 500) as $chunk) {
+                DB::table('event_public_position')->insert($chunk);
+            }
+        }
+    }
+
+    /**
      * @param  array<int>  $positionIds
      */
     protected function createOccurrence(Event $event, Carbon $occStart, int $durationSeconds, array $positionIds): void
     {
         $occEnd = $occStart->copy()->addSeconds($durationSeconds);
-        $base = $event->only([
-            'regional_id',
-            'administration_id',
-            'title',
-            'description',
-            'event_type_id',
-            'location_id',
-            'meeting_room_id',
-            'status',
-            'created_by',
-            'attendance_mode',
-            'expected_attendees',
-            'needs_sound_controller',
-            'needs_av',
-            'needs_parking',
-            'needs_meals',
-            'meal_coffee',
-            'meal_lunch',
-            'meal_snack',
-            'meal_dinner',
-            'needs_nursing',
-            'needs_valet',
-            'needs_other_materials',
-            'other_materials_note',
-            'include_on_baptism_list',
-            'has_libras',
-            'whatsapp_enabled',
-            'whatsapp_notice_template_id',
-            'dress_code',
-            'meta',
-        ]);
+        $base = $this->seriesAttributes($event);
 
         $occ = Event::query()->create(array_merge($base, [
             'starts_at' => $occStart,

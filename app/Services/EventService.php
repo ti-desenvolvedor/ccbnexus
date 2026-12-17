@@ -76,8 +76,9 @@ class EventService
                 $event->publicPositions()->sync(
                     collect($data['public_position_ids'] ?? [])->map(fn ($id) => (int) $id)->filter()->all()
                 );
+                $event->unsetRelation('publicPositions');
             }
-            $this->recurrence->syncWeeklyOccurrences($event);
+            $this->recurrence->reconcileOccurrences($event);
 
             return $event->fresh(['publicPositions']);
         });

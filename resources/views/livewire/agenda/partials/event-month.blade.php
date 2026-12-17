@@ -42,9 +42,9 @@
                                         $chip = 'mt-1 block w-full truncate text-left '.($pending ? 'font-semibold text-amber-800 dark:text-amber-200' : 'text-primary-700 dark:text-primary-300');
                                     @endphp
                                     @if (! empty($canUpdate[$event['editId']]))
-                                        <button type="button" wire:click="openQuickEdit({{ (int) $event['editId'] }})" class="{{ $chip }} hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">{{ $event['time'] }} {{ $event['title'] }}@if ($pending) · Pendente @endif</button>
+                                        <button type="button" wire:click="openQuickEdit({{ (int) $event['eventId'] }})" class="{{ $chip }} hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">{{ $event['time'] }} {{ $event['title'] }}@if ($pending) · Pendente @endif @if (! empty($event['rescheduled'])) · Remarcada @endif</button>
                                     @else
-                                        <div class="{{ $chip }}">{{ $event['time'] }} {{ $event['title'] }}@if ($pending) · Pendente @endif</div>
+                                        <div class="{{ $chip }}">{{ $event['time'] }} {{ $event['title'] }}@if ($pending) · Pendente @endif @if (! empty($event['rescheduled'])) · Remarcada @endif</div>
                                     @endif
                                 @endforeach
                                 @if ($day['more'] > 0)

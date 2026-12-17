@@ -13,7 +13,8 @@ alwaysApply: false
 
 ## Recorrência
 
-- Evento “pai” (`is_occurrence=false`) gera ocorrências; não editar ocorrência isolada sem regra explícita.
+- Evento “pai” (`is_occurrence=false`) gera ocorrências. Uma data isolada só muda via `EventOccurrenceService` (remarcar, cancelar, voltar à série), com motivo e activity log; vira exceção (`recurrence_original_starts_at`).
+- Guardar a série usa `EventRecurrenceService::reconcileOccurrences` (nunca apagar e recriar tudo): exceções ficam com data, local e situação próprios enquanto a série for recorrente, e o dia original não é recriado.
 - Limitar volume de geração (ex.: 52 semanal/mensal, 100 anual) e apresentar preview na UI.
 
 ## Público-alvo (cargos)

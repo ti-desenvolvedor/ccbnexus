@@ -27,9 +27,12 @@
                         <article class="rounded-xl border border-slate-200 px-3 py-3 text-sm dark:border-slate-800">
                             <div class="font-semibold">
                                 @if (! empty($canUpdate[$event['editId']]))
-                                    <button type="button" wire:click="openQuickEdit({{ (int) $event['editId'] }})" class="text-left text-primary-700 hover:underline dark:text-primary-300">{{ $event['time'] }} {{ $event['title'] }}</button>
+                                    <button type="button" wire:click="openQuickEdit({{ (int) $event['eventId'] }})" class="text-left text-primary-700 hover:underline dark:text-primary-300">{{ $event['time'] }} {{ $event['title'] }}</button>
                                 @else
                                     {{ $event['time'] }} {{ $event['title'] }}
+                                @endif
+                                @if (! empty($event['rescheduled']))
+                                    <x-ui.badge tone="warning" class="ml-2">Remarcada</x-ui.badge>
                                 @endif
                                 @if ($event['status'])
                                     <x-ui.badge :tone="$event['status'] === 'Pendente' ? 'warning' : 'neutral'" class="ml-2">{{ $event['status'] }}</x-ui.badge>

@@ -12,6 +12,7 @@ use App\Models\PublicDepartment;
 use App\Models\Regional;
 use App\Models\WhatsAppGroup;
 use App\Models\WhatsAppNoticeTemplate;
+use App\Services\Agenda\EventOccurrenceService;
 use App\Services\EventRecurrenceService;
 use App\Services\EventService;
 use App\Services\EventTypeAudiencePresetService;
@@ -32,6 +33,10 @@ class EventForm extends Component
     public string $tab = 'main';
 
     public ?Event $event = null;
+
+    public ?int $restoringOccurrenceId = null;
+
+    public string $occurrenceRestoreReason = '';
 
     public ?int $regional_id = null;
 
@@ -870,6 +875,38 @@ class EventForm extends Component
         $this->redirect(route('agenda.events.index'), navigate: true);
     }
 
+    public function startRestoreOccurrence(int $occurrenceId): void
+    {
+        $this->restoringOccurrenceId = $occurrenceId;
+        $this->occurrenceRestoreReason = '';
+        $this->resetErrorBag('occurrenceRestoreReason');
+    }
+
+    public function restoreOccurrence(EventOccurrenceService $occurrences): void
+    {
+        if (! $this->event || ! $this->restoringOccurrenceId) {
+            return;
+        }
+
+        $occurrence = Event::query()
+            ->where('parent_event_id', $this->event->id)
+            ->findOrFail($this->restoringOccurrenceId);
+
+        $this->resetErrorBag('occurrenceRestoreReason');
+
+        try {
+            $occurrences->restore($occurrence, auth()->user(), $this->occurrenceRestoreReason);
+        } catch (ValidationException $e) {
+            $this->addError('occurrenceRestoreReason', collect($e->errors())->flatten()->first());
+
+            return;
+        }
+
+        $this->restoringOccurrenceId = null;
+        $this->occurrenceRestoreReason = '';
+        session()->flash('status', __('Data voltou a seguir a série.'));
+    }
+
     public function render(
         OrganizationalLocationService $locationScope,
         PublicAudienceCatalogService $catalog,
@@ -1023,6 +1060,13 @@ class EventForm extends Component
             'audiencePicker' => $audiencePicker,
             'recurrenceSeriesWeekday' => $recurrenceSeriesWeekday,
             'recurrencePreview' => $recurrencePreview,
+            'seriesExceptions' => $this->event?->exists && ! $this->event->parent_event_id
+                ? Event::query()
+                    ->where('parent_event_id', $this->event->id)
+                    ->whereNotNull('recurrence_original_starts_at')
+                    ->orderBy('recurrence_original_starts_at')
+                    ->get(['id', 'regional_id', 'administration_id', 'event_type_id', 'parent_event_id', 'is_occurrence', 'starts_at', 'status', 'recurrence_original_starts_at', 'recurrence_exception_reason'])
+                : collect(),
             'placeholderFields' => $presets->placeholderCatalog(),
             'descriptionPreview' => $presets->containsPlaceholder($this->description)
                 ? $presets->renderTemplate($this->description, $this->draftEvent())

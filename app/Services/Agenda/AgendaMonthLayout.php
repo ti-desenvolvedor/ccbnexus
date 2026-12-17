@@ -105,6 +105,7 @@ class AgendaMonthLayout
                     'time' => $event->starts_at->timezone(config('app.timezone'))->format('H:i'),
                     'title' => AgendaDisplayTitle::from((string) $event->title),
                     'status' => $this->statusLabel($event),
+                    'rescheduled' => $event->isRescheduledOccurrence(),
                 ];
             }
         }
@@ -160,6 +161,7 @@ class AgendaMonthLayout
             'attendant' => $event->attendantLabel() ?: '—',
             'channels' => $channels,
             'status' => $this->statusLabel($event),
+            'rescheduled' => $event->isRescheduledOccurrence(),
         ];
     }
 

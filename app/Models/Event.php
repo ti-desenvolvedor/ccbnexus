@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\Agenda\AgendaDisplayTitle;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -53,6 +55,8 @@ class Event extends Model
         'recurrence_interval_weeks',
         'recurrence_config',
         'recurrence_until',
+        'recurrence_original_starts_at',
+        'recurrence_exception_reason',
         'cancellation_reason',
         'cancelled_at',
         'cancelled_by',
@@ -64,6 +68,7 @@ class Event extends Model
         'ends_at' => 'datetime',
         'is_occurrence' => 'boolean',
         'recurrence_until' => 'date',
+        'recurrence_original_starts_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'meta' => 'array',
         'whatsapp_enabled' => 'boolean',
@@ -182,10 +187,34 @@ class Event extends Model
         return ($this->is_occurrence && $this->parent_event_id) ? (int) $this->parent_event_id : (int) $this->id;
     }
 
+    public function isSeriesOccurrence(): bool
+    {
+        return $this->is_occurrence && $this->parent_event_id !== null;
+    }
+
+    /** Ocorrência remarcada ou cancelada isoladamente; a série não a recria nem a move. */
+    public function isRecurrenceException(): bool
+    {
+        return $this->isSeriesOccurrence() && $this->recurrence_original_starts_at !== null;
+    }
+
+    public function isRescheduledOccurrence(): bool
+    {
+        return $this->isRecurrenceException()
+            && $this->status !== 'cancelled'
+            && ! $this->recurrence_original_starts_at->equalTo($this->starts_at);
+    }
+
+    /** Horário que a regra da série previa para esta ocorrência. */
+    public function seriesSlotStartsAt(): ?CarbonInterface
+    {
+        return $this->recurrence_original_starts_at ?? $this->starts_at;
+    }
+
     /** Título para UI (sem sufixos de canal tipo "— só WhatsApp"). */
     public function displayTitle(): string
     {
-        return \App\Services\Agenda\AgendaDisplayTitle::from((string) $this->title);
+        return AgendaDisplayTitle::from((string) $this->title);
     }
 
     public function effectiveStatusLabel(): string
@@ -258,6 +287,7 @@ class Event extends Model
                 'needs_nursing', 'needs_valet', 'needs_other_materials',
                 'recurrence_frequency', 'recurrence_interval_weeks', 'recurrence_config', 'recurrence_until',
                 'status', 'cancellation_reason',
+                'recurrence_original_starts_at', 'recurrence_exception_reason',
             ])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();

@@ -35,6 +35,9 @@
                         </td>
                         <td class="px-4 py-3">
                             <x-ui.badge :tone="$e->effectiveStatusTone()">{{ $e->effectiveStatusLabel() }}</x-ui.badge>
+                            @if ($e->isRescheduledOccurrence())
+                                <x-ui.badge tone="warning">Remarcada (era {{ $e->recurrence_original_starts_at->timezone(config('app.timezone'))->format('d/m') }})</x-ui.badge>
+                            @endif
                         </td>
                         <td class="px-4 py-3 text-right">
                             <div class="flex flex-wrap justify-end gap-3">
@@ -42,7 +45,12 @@
                                     <a href="{{ route('agenda.events.rsvp', $e) }}" wire:navigate class="inline-flex min-h-[44px] items-center text-primary-700 hover:underline dark:text-primary-300">Confirmar</a>
                                 @endcan
                                 @can('update', $e)
-                                    <a href="{{ route('agenda.events.edit', $e->agendaEditId()) }}" wire:navigate class="inline-flex min-h-[44px] items-center text-primary-700 hover:underline dark:text-primary-300">Editar</a>
+                                    @if ($e->isSeriesOccurrence())
+                                        <button type="button" wire:click="openQuickEdit({{ (int) $e->id }})" class="inline-flex min-h-[44px] items-center text-primary-700 hover:underline dark:text-primary-300">Esta data</button>
+                                        <a href="{{ route('agenda.events.edit', $e->agendaEditId()) }}" wire:navigate class="inline-flex min-h-[44px] items-center text-primary-700 hover:underline dark:text-primary-300">Série</a>
+                                    @else
+                                        <a href="{{ route('agenda.events.edit', $e->agendaEditId()) }}" wire:navigate class="inline-flex min-h-[44px] items-center text-primary-700 hover:underline dark:text-primary-300">Editar</a>
+                                    @endif
                                 @endcan
                             </div>
                         </td>

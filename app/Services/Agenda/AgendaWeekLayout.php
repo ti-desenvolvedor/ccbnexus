@@ -107,6 +107,7 @@ class AgendaWeekLayout
                         'title' => AgendaDisplayTitle::from((string) $event->title),
                         'time' => $eventStart->format('H:i'),
                         'status' => $this->statusLabel($event),
+                        'rescheduled' => $event->isRescheduledOccurrence(),
                     ];
                     $cells[$startKey]['continues'] = $cells[$startKey]['continues'] ?? false;
                     for ($next = $hour + 1; $next < $hour + $span && $next <= 21; $next++) {

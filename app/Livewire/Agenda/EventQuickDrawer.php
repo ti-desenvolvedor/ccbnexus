@@ -4,7 +4,7 @@ namespace App\Livewire\Agenda;
 
 use App\Models\Event;
 use App\Models\EventType;
-use App\Models\Location;
+use App\Services\Agenda\EventOccurrenceService;
 use App\Services\Agenda\EventQuickEditor;
 use App\Services\OrganizationalContextService;
 use App\Services\OrganizationalLocationService;
@@ -37,6 +37,18 @@ class EventQuickDrawer extends Component
 
     public ?int $regional_id = null;
 
+    public string $reason = '';
+
+    public ?int $seriesId = null;
+
+    public string $seriesSlotLabel = '';
+
+    public bool $occurrenceCancelled = false;
+
+    public bool $occurrenceIsException = false;
+
+    public string $exceptionReason = '';
+
     #[On('agenda-quick-create')]
     public function openCreate(string $day, EventQuickEditor $editor): void
     {
@@ -57,16 +69,18 @@ class EventQuickDrawer extends Component
         $event = Event::query()->findOrFail($eventId);
         $this->authorize('update', $event);
 
-        if ($event->is_occurrence && $event->parent_event_id) {
-            $this->redirect(route('agenda.events.edit', $event->parent_event_id), navigate: true);
-
-            return;
-        }
-
-        $this->mode = 'edit';
         $this->eventId = $event->id;
         $this->fill($editor->defaultsFromEvent($event));
+        $this->reason = '';
         $this->resetErrorBag();
+
+        if ($event->isSeriesOccurrence()) {
+            $this->loadOccurrenceState($event);
+        } else {
+            $this->mode = 'edit';
+            $this->seriesId = null;
+        }
+
         $this->open = true;
     }
 
@@ -76,8 +90,32 @@ class EventQuickDrawer extends Component
         $this->resetErrorBag();
     }
 
-    public function save(EventQuickEditor $editor): void
+    public function cancelOccurrence(EventOccurrenceService $occurrences): void
     {
+        $event = $this->occurrenceOrFail();
+        $this->runOccurrenceAction(fn () => $occurrences->cancel($event, auth()->user(), $this->reason), __('Data cancelada. As outras datas da série não mudaram.'));
+    }
+
+    public function restoreOccurrence(EventOccurrenceService $occurrences): void
+    {
+        $event = $this->occurrenceOrFail();
+        $this->runOccurrenceAction(fn () => $occurrences->restore($event, auth()->user(), $this->reason), __('Data voltou a seguir a série.'));
+    }
+
+    public function save(EventQuickEditor $editor, EventOccurrenceService $occurrences): void
+    {
+        if ($this->mode === 'occurrence') {
+            $event = $this->occurrenceOrFail();
+            $this->runOccurrenceAction(fn () => $occurrences->reschedule($event, auth()->user(), [
+                'starts_at' => $this->starts_at,
+                'ends_at' => $this->ends_at,
+                'location_id' => $this->location_id ? (int) $this->location_id : null,
+                'reason' => $this->reason,
+            ]), __('Data alterada. As outras datas da série não mudaram.'));
+
+            return;
+        }
+
         $user = auth()->user();
         $payload = [
             'title' => $this->title,
@@ -114,8 +152,54 @@ class EventQuickDrawer extends Component
         $this->dispatch('agenda-events-changed');
     }
 
+    protected function loadOccurrenceState(Event $event): void
+    {
+        $tz = config('app.timezone');
+        $this->mode = 'occurrence';
+        $this->seriesId = (int) $event->parent_event_id;
+        $this->occurrenceCancelled = $event->status === 'cancelled';
+        $this->occurrenceIsException = $event->isRecurrenceException();
+        $this->exceptionReason = (string) ($event->recurrence_exception_reason ?? '');
+        $slot = $event->seriesSlotStartsAt()->copy()->timezone($tz)->locale(app()->getLocale());
+        $this->seriesSlotLabel = $slot->translatedFormat('l, d/m/Y').' às '.$slot->format('H:i');
+    }
+
+    protected function occurrenceOrFail(): Event
+    {
+        $event = Event::query()->findOrFail((int) $this->eventId);
+        abort_unless($event->isSeriesOccurrence(), 404);
+
+        return $event;
+    }
+
+    protected function runOccurrenceAction(callable $action, string $message): void
+    {
+        $this->resetErrorBag();
+
+        try {
+            $action();
+        } catch (ValidationException $e) {
+            foreach ($e->errors() as $field => $messages) {
+                foreach ($messages as $message) {
+                    $this->addError($field, $message);
+                }
+            }
+
+            return;
+        }
+
+        session()->flash('status', $message);
+        $this->open = false;
+        $this->reason = '';
+        $this->dispatch('agenda-events-changed');
+    }
+
     public function fullEditorUrl(): string
     {
+        if ($this->mode === 'occurrence' && $this->seriesId) {
+            return route('agenda.events.edit', $this->seriesId);
+        }
+
         if ($this->mode === 'edit' && $this->eventId) {
             return route('agenda.events.edit', $this->eventId);
         }
@@ -132,7 +216,9 @@ class EventQuickDrawer extends Component
         $regionalId = $this->regional_id ?? $context->activeRegionalId() ?? $user?->organizationalRegionalId();
 
         $types = EventType::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
-        $ids = $regionalId ? $locations->selectableIdsForRegional((int) $regionalId) : [];
+        $ids = $regionalId
+            ? $locations->mergeCurrentLocation($locations->selectableIdsForRegional((int) $regionalId), $this->location_id)
+            : [];
         $locationOptions = $ids === []
             ? collect()
             : $locations->orderedLocationsQuery($ids)->limit(200)->get();
