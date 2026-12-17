@@ -48,4 +48,9 @@ class BaptismListReportPolicy
     {
         return $this->approve($user, $report);
     }
+
+    public function requestApproval(User $user, BaptismListReport $report): bool
+    {
+        return $this->approve($user, $report);
+    }
 }

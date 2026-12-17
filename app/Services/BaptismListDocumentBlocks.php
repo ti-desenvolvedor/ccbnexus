@@ -108,12 +108,29 @@ class BaptismListDocumentBlocks
 
         $blocks = [];
         $showedRegionalGroup = false;
+        $breaks = BaptismListPageBreaks::breaks($report);
+        $regionalKeys = BaptismListReportBuilder::regionalBlockSectionKeys();
+        $breakAt = null;
+        $breakMode = null;
+        $applyBreak = static function () use (&$blocks, &$breakAt, &$breakMode): void {
+            if ($breakMode !== null && isset($blocks[$breakAt])) {
+                $blocks[$breakAt]['break_before'] = $breakMode;
+            }
+            $breakAt = null;
+            $breakMode = null;
+        };
 
         foreach ($order as $key) {
             $items = $sections[$key] ?? collect();
             if ($items->isEmpty()) {
                 continue;
             }
+
+            $applyBreak();
+            $breakAt = count($blocks);
+            $breakMode = in_array($key, $regionalKeys, true)
+                ? ($showedRegionalGroup ? null : ($breaks[BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY] ?? null))
+                : ($breaks[$key] ?? null);
 
             if ((in_array($key, $narrativeSections, true) || $key === 'reunioes') && ! $showedRegionalGroup) {
                 $groupTitle = 'Reuniões Regionais'.($regionalName ? ' - '.$regionalName : '');
@@ -134,6 +151,7 @@ class BaptismListDocumentBlocks
                     $rows = self::tableRows($monthItems, $firstMonth, false);
                     $blocks[] = [
                         'type' => 'list',
+                        'section' => $key,
                         'title' => $sectionTitle,
                         'rows' => $rows,
                         'note' => null,
@@ -173,7 +191,7 @@ class BaptismListDocumentBlocks
                         'type' => 'narrative',
                         'title' => $itemTitle,
                         'parts' => $parts,
-                        'html' => $html,
+                        'html' => self::unit($html),
                         'weight' => 4,
                     ];
                 }
@@ -193,6 +211,7 @@ class BaptismListDocumentBlocks
                 }
                 $blocks[] = [
                     'type' => 'list',
+                    'section' => $key,
                     'title' => $sectionTitle,
                     'rows' => $rows,
                     'note' => $note,
@@ -210,26 +229,27 @@ class BaptismListDocumentBlocks
                     }
                     if (SimpleRichText::containsMarkup($text)) {
                         $parts[] = ['kind' => 'html', 'html' => SimpleRichText::toHtml($text)];
-                        $html .= '<div class="note">'.SimpleRichText::toHtml($text).'</div>';
+                        $itemHtml = '<div class="note">'.SimpleRichText::toHtml($text).'</div>';
                     } elseif (str_contains($text, "\n•") || str_contains($text, "\n-")) {
                         $lines = preg_split("/\n+/", $text) ?: [];
                         $lead = (string) array_shift($lines);
                         $bullets = [];
-                        $html .= '<p class="note">'.e($lead).'</p><ul class="slots">';
+                        $itemHtml = '<p class="note">'.e($lead).'</p><ul class="slots">';
                         foreach ($lines as $line) {
                             $line = ltrim($line, "•-\t ");
                             if ($line === '') {
                                 continue;
                             }
                             $bullets[] = $line;
-                            $html .= '<li>'.e($line).'</li>';
+                            $itemHtml .= '<li>'.e($line).'</li>';
                         }
-                        $html .= '</ul>';
+                        $itemHtml .= '</ul>';
                         $parts[] = ['kind' => 'list', 'lead' => $lead, 'items' => $bullets];
                     } else {
                         $parts[] = ['kind' => 'plain', 'text' => $text];
-                        $html .= '<p class="note">'.e($text).'</p>';
+                        $itemHtml = '<p class="note">'.e($text).'</p>';
                     }
+                    $html .= self::unit($itemHtml);
                 }
                 $blocks[] = [
                     'type' => 'narrative',
@@ -251,6 +271,7 @@ class BaptismListDocumentBlocks
                 $html .= '<table class="list">'.implode('', array_column($rows, 'html')).'</table>';
                 $blocks[] = [
                     'type' => 'intro_list',
+                    'section' => $key,
                     'title' => $sectionTitle,
                     'intro' => $intro,
                     'rows' => $rows,
@@ -276,25 +297,28 @@ class BaptismListDocumentBlocks
                         'body' => $body,
                         'body_html' => $body !== '' && SimpleRichText::containsMarkup($body),
                     ];
+                    $itemHtml = '';
                     if ($title !== '') {
-                        $html .= '<p class="note-title">'.e($title).'</p>';
+                        $itemHtml .= '<p class="note-title">'.e($title).'</p>';
                     }
                     if ($body !== '') {
-                        $html .= '<p class="note">';
+                        $itemHtml .= '<p class="note">';
                         if ($mode !== '') {
-                            $html .= '('.e($mode).') ';
+                            $itemHtml .= '('.e($mode).') ';
                         }
                         if ($collectionOn !== '') {
-                            $html .= e($collectionOn).' — ';
+                            $itemHtml .= e($collectionOn).' — ';
                         }
-                        $html .= ($textItems[array_key_last($textItems)]['body_html']
+                        $itemHtml .= ($textItems[array_key_last($textItems)]['body_html']
                             ? SimpleRichText::toHtml($body)
                             : e($body)).'</p>';
                     }
+                    $html .= self::unit($itemHtml);
                 }
                 if ($html !== '') {
                     $blocks[] = [
                         'type' => 'text',
+                        'title' => $sectionTitle,
                         'items' => $textItems,
                         'html' => $html,
                         'weight' => max(3, $items->count() * 2),
@@ -302,8 +326,17 @@ class BaptismListDocumentBlocks
                 }
             }
         }
+        $applyBreak();
 
         return $blocks;
+    }
+
+    /**
+     * Um evento ou aviso: o PDF move a unidade inteira, nunca a parte ao meio.
+     */
+    private static function unit(string $html): string
+    {
+        return '<div class="unit">'.$html.'</div>';
     }
 
     /**

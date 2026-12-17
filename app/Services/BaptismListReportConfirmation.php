@@ -63,7 +63,7 @@ class BaptismListReportConfirmation
             throw new AuthorizationException;
         }
 
-        return DB::transaction(function () use ($report, $user) {
+        $approved = DB::transaction(function () use ($report, $user) {
             $locked = BaptismListReport::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== BaptismListReport::STATUS_DRAFT) {
@@ -96,6 +96,10 @@ class BaptismListReportConfirmation
 
             return $locked->refresh();
         });
+
+        app(BaptismListApprovalRequester::class)->notifyOutcome($approved, $user, true);
+
+        return $approved;
     }
 
     public function reject(BaptismListReport $report, User $user, string $reason, ?int $activeRegionalId): BaptismListReport
@@ -113,7 +117,7 @@ class BaptismListReportConfirmation
             ]);
         }
 
-        return DB::transaction(function () use ($report, $user, $reason) {
+        $rejected = DB::transaction(function () use ($report, $user, $reason) {
             $locked = BaptismListReport::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== BaptismListReport::STATUS_DRAFT) {
@@ -134,6 +138,10 @@ class BaptismListReportConfirmation
 
             return $locked->refresh();
         });
+
+        app(BaptismListApprovalRequester::class)->notifyOutcome($rejected, $user, false, $reason);
+
+        return $rejected;
     }
 
     protected function assertActor(BaptismListReport $report, User $user, ?int $activeRegionalId): void

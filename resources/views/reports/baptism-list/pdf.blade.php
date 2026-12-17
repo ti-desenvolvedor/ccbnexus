@@ -316,7 +316,7 @@
         '<p class="doc-sub">Lista de Batismos e Diversos – '.e(\App\Services\BaptismListDocumentBlocks::issueDateLabel($report)).'</p>',
         $subPt + 3
     );
-    $pushHtml = static function (string $html) use (&$atoms, $htmlHeight, $atomCap, $linePt): void {
+    $pushSplit = static function (string $html) use (&$atoms, $htmlHeight, $atomCap, $linePt): void {
         $html = trim($html);
         if ($html === '') {
             return;
@@ -359,8 +359,43 @@
         $flushBuffer();
     };
 
+    // Cada evento/aviso (div.unit) vai inteiro para a coluna; o título da secção segue com o primeiro.
+    $pushHtml = static function (string $html) use (&$atoms, $htmlHeight, $atomCap, $pushSplit): void {
+        if (! str_contains($html, '<div class="unit">')) {
+            $pushSplit($html);
+
+            return;
+        }
+        $lead = '';
+        foreach (preg_split('/(?=<div class="unit">)/', trim($html)) ?: [] as $piece) {
+            if (trim($piece) === '') {
+                continue;
+            }
+            if (! str_starts_with($piece, '<div class="unit">')) {
+                $lead .= $piece;
+
+                continue;
+            }
+            $chunk = $lead.$piece;
+            $lead = '';
+            $height = $htmlHeight($chunk);
+            if ($height > $atomCap) {
+                $pushSplit($chunk);
+
+                continue;
+            }
+            $atoms[] = ['kind' => 'html', 'html' => $chunk, 'h' => $height, 'keep' => false];
+        }
+        if (trim($lead) !== '') {
+            $pushSplit($lead);
+        }
+    };
+
     $sectionSerial = 0;
     foreach ($blocks as $block) {
+        if (! empty($block['break_before'])) {
+            $atoms[] = ['kind' => 'break', 'mode' => $block['break_before'], 'h' => 0.0, 'keep' => false];
+        }
         $html = $block['html'];
         if (preg_match('/^(.*?)(<table class="list">.*?<\/table>)(.*)$/s', $html, $match)) {
             $sectionSerial++;
@@ -386,6 +421,8 @@
                 $pushHtml($preamble);
                 for ($i = $before; $i < count($atoms); $i++) {
                     $atoms[$i]['section'] = $sectionSerial;
+                    // A introdução acompanha o título e a primeira linha da tabela.
+                    $atoms[$i]['keep'] = $atoms[$i]['h'] <= ($linePt * 8);
                 }
             }
             preg_match_all('/<tr\b.*?<\/tr>/s', $match[2], $rowMatch);
@@ -408,7 +445,7 @@
         $pushHtml($html);
     }
 
-    $pushHtml('<p class="footer">'.\App\Services\BaptismListDocumentBlocks::CLOSING_NOTE.'</p>');
+    $pushHtml('<p class="footer">'.e(\App\Services\BaptismListClosingNote::text($report)).'</p>');
 
     $renderAtoms = static function (array $columnAtoms): string {
         $out = '';
@@ -482,7 +519,29 @@
         return null;
     };
 
+    $nextColumn = static function () use (&$page, &$side, &$pages, &$isFirstPage, $blankPage): void {
+        if ($side === 'left') {
+            $side = 'right';
+
+            return;
+        }
+        $pages[] = $page;
+        $page = $blankPage();
+        $side = 'left';
+        $isFirstPage = false;
+    };
+
     foreach ($atoms as $atom) {
+        if (($atom['kind'] ?? '') === 'break') {
+            if ($atom['mode'] === 'page' && ($page['left'] !== [] || $page['right'] !== [])) {
+                $side = 'right';
+                $nextColumn();
+            } elseif ($atom['mode'] === 'column' && $page[$side] !== []) {
+                $nextColumn();
+            }
+
+            continue;
+        }
         $guard = 0;
         while (true) {
             $prefix = $resumePrefix($atom);

@@ -18,8 +18,8 @@ class BaptismListReportBuilder
     /** @var array<string, int> */
     public const SECTION_ORDER = [
         'batismos' => 10,
-        'mocidade' => 20,
-        'jovens12' => 30,
+        'jovens12' => 20,
+        'mocidade' => 30,
         'ensaios' => 40,
         'reunioes' => 45,
         'organistas' => 50,
@@ -319,7 +319,13 @@ class BaptismListReportBuilder
                     'status' => BaptismListReport::STATUS_DRAFT,
                     'generated_by' => $user->id,
                     'generated_at' => now(),
-                    'meta' => ['section_periods' => $resolvedPeriods, 'hidden_sections' => $hiddenSections],
+                    'meta' => [
+                        'section_periods' => $resolvedPeriods,
+                        'hidden_sections' => $hiddenSections,
+                        'page_breaks' => BaptismListPageBreaks::breaks($existing),
+                    ] + (BaptismListClosingNote::isCustom($existing)
+                        ? ['closing_note' => BaptismListClosingNote::text($existing)]
+                        : []),
                 ]);
             } elseif ($existing) {
                 $report = $existing;

@@ -31,6 +31,17 @@ class BaptismListPdfRenderer
     }
 
     /**
+     * Modelo "Destaque": visual próprio, sem equivalente em Word.
+     */
+    public function highlight(BaptismListReport $report): string
+    {
+        return Pdf::loadView('reports.baptism-list.pdf-destaque', [
+            'report' => $report,
+            'sections' => BaptismListDocumentBlocks::orderedSections($report),
+        ])->setPaper('a4')->output();
+    }
+
+    /**
      * @param  array<string, Collection>  $sections
      */
     public function fromWord(BaptismListReport $report, array $sections): ?string

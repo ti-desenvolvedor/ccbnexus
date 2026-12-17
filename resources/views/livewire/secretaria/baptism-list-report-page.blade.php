@@ -90,6 +90,7 @@
                             <button type="button" x-data x-on:click="$dispatch('open-modal', 'baptism-new-revision')" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Nova revisão Rn') }}</button>
                             <button type="button" x-data x-on:click="$dispatch('open-modal', 'baptism-reset-periods')" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Restaurar períodos') }}</button>
                             <a href="{{ route('secretaria.baptism-list.pdf', $report) }}" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Baixar PDF') }}</a>
+                            <a href="{{ route('secretaria.baptism-list.pdf', [$report, 'modelo' => 'destaque']) }}" target="_blank" rel="noopener" title="{{ __('Mesmo conteúdo com visual novo, para partilhar no WhatsApp ou ler no telemóvel') }}" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Baixar PDF Destaque') }}</a>
                             <a href="{{ route('secretaria.baptism-list.docx', $report) }}" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Baixar Word') }}</a>
                         @else
                             <button type="button" wire:click="generateNewRevision" wire:loading.attr="disabled" @disabled(! $regional) class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold disabled:opacity-50 dark:border-slate-700">{{ __('Nova revisão Rn') }}</button>
@@ -230,6 +231,26 @@
                             <button type="button" wire:click="{{ $showAction }}" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 px-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Mostrar todos') }}</button>
                         @endif
                     </div>
+
+                    @if ($canMaintain && $items->isNotEmpty())
+                        @php $breakMode = $pageBreaks[$section] ?? 'auto'; @endphp
+                        <div role="group" aria-labelledby="page-break-{{ $section }}" class="space-y-1">
+                            <p id="page-break-{{ $section }}" class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ __('Quebra no PDF antes desta secção') }}</p>
+                            <div class="grid grid-cols-3 gap-2">
+                                @foreach (['auto' => __('Automática'), 'column' => __('Nova coluna'), 'page' => __('Nova página')] as $mode => $label)
+                                    <button
+                                        type="button"
+                                        wire:click="setPageBreak('{{ $section }}', '{{ $mode }}')"
+                                        aria-pressed="{{ $breakMode === $mode ? 'true' : 'false' }}"
+                                        class="inline-flex min-h-11 items-center justify-center rounded-xl px-3 py-2 text-center text-sm font-semibold leading-snug focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 {{ $breakMode === $mode ? 'bg-primary-600 text-white' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100' }}"
+                                    >{{ $label }}</button>
+                                @endforeach
+                            </div>
+                            @if ($breakMode === 'column')
+                                <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{{ __('No Word a nova coluna não se aplica; use Nova página se precisar dela também no Word.') }}</p>
+                            @endif
+                        </div>
+                    @endif
                 </div>
 
                 @if (in_array($section, $introListSections, true) && $audienceIntro)

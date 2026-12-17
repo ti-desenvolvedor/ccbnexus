@@ -72,11 +72,15 @@ class BaptismListDocxExporter
         $this->addMasthead($body, $report);
 
         foreach (BaptismListDocumentBlocks::build($report, $sections) as $block) {
+            // O PhpWord não tem quebra de coluna; no Word só a nova página é aplicada.
+            if (($block['break_before'] ?? null) === BaptismListPageBreaks::PAGE) {
+                $body->addPageBreak();
+            }
             $this->addBlock($body, $block);
         }
 
         $body->addText(
-            BaptismListDocumentBlocks::CLOSING_NOTE,
+            htmlspecialchars(BaptismListClosingNote::text($report), ENT_XML1 | ENT_QUOTES, 'UTF-8'),
             $this->font(),
             $this->paragraph(['alignment' => 'both', 'spaceBefore' => 80])
         );

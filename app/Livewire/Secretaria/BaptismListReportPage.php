@@ -9,6 +9,10 @@ use App\Models\RegionalNotice;
 use App\Models\RegionalScheduleChange;
 use App\Models\RegionalSpecialCollection;
 use App\Models\User;
+use App\Services\BaptismListApprovalRequester;
+use App\Services\BaptismListClosingNote;
+use App\Services\BaptismListDocumentBlocks;
+use App\Services\BaptismListPageBreaks;
 use App\Services\BaptismListReportBuilder;
 use App\Services\BaptismListReportConfirmation;
 use App\Services\BaptismListSectionVisibility;
@@ -16,6 +20,7 @@ use App\Services\OrganizationalContextService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Collection;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -36,6 +41,19 @@ class BaptismListReportPage extends Component
     /** @var array<string, array{from: string, to: string}> */
     public array $sectionFilters = [];
 
+    /** @var list<array{id: int, name: string, email: string, can_approve: bool}> */
+    #[Locked]
+    public array $approvalCandidates = [];
+
+    /** @var list<string> */
+    public array $approvalRecipients = [];
+
+    public string $approvalNote = '';
+
+    public bool $editingClosingNote = false;
+
+    public string $closingNote = '';
+
     public function mount(OrganizationalContextService $context): void
     {
         abort_unless(
@@ -44,7 +62,84 @@ class BaptismListReportPage extends Component
         );
         $this->issue_date = now()->toDateString();
         $this->resetSectionFiltersToDefaults();
+
+        $linked = (int) request()->query('lista', 0);
+        if ($linked > 0 && $this->openLinkedReport($linked, $context)) {
+            return;
+        }
+
         $this->syncReportToActiveRegional($context);
+    }
+
+    /**
+     * Abre a revisão vinda do link do e-mail, trocando o contexto só para uma regional que a pessoa pode usar.
+     */
+    protected function openLinkedReport(int $reportId, OrganizationalContextService $context): bool
+    {
+        $user = auth()->user();
+        $report = BaptismListReport::query()->with('regional')->find($reportId);
+        if (! $report || ! $user->can('view', $report)) {
+            session()->flash('status', __('Esta lista não está disponível para você.'));
+
+            return false;
+        }
+
+        if ((int) $context->activeRegionalId() !== (int) $report->regional_id) {
+            if (! $context->userMayUseContext($user, (int) $report->regional_id, null, null)) {
+                return false;
+            }
+            $context->setActive((int) $report->regional_id, null, null);
+            session()->flash('status', __('Contexto trocado para :regional para abrir a lista.', ['regional' => $report->regional?->name]));
+        }
+
+        $this->reportId = $report->id;
+        $this->issue_date = $report->issue_date->toDateString();
+        $this->syncSectionFiltersFromReport($report);
+
+        return true;
+    }
+
+    public function openApprovalRequest(BaptismListApprovalRequester $requester): void
+    {
+        $report = $this->currentReport();
+        abort_unless($report, 404);
+        $this->authorize('requestApproval', $report);
+
+        $eligible = $requester->eligibleRecipients($report, auth()->user());
+        $this->approvalCandidates = $eligible['approvers']
+            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'email' => self::maskEmail($u->email), 'can_approve' => true])
+            ->concat($eligible['verifiers']->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'email' => self::maskEmail($u->email), 'can_approve' => false]))
+            ->values()
+            ->all();
+        $this->approvalRecipients = $eligible['approvers']->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $this->approvalNote = '';
+        $this->resetValidation(['approvalRecipients', 'approvalNote']);
+        $this->dispatch('open-modal', 'baptism-request');
+    }
+
+    public function sendApprovalRequest(BaptismListApprovalRequester $requester, OrganizationalContextService $context): void
+    {
+        $report = $this->currentReport();
+        abort_unless($report, 404);
+        $this->authorize('requestApproval', $report);
+
+        $result = $requester->send($report, auth()->user(), $this->approvalRecipients, $this->approvalNote, $context->activeRegionalId());
+
+        $this->approvalNote = '';
+        $this->dispatch('baptism-request-sent');
+        if ($result['failed'] > 0) {
+            $this->dispatch('nexus-toast', message: __(':sent enviado(s), :failed com falha no e-mail. A mensagem ficou na caixa do sistema.', $result), tone: 'warning');
+
+            return;
+        }
+        $this->dispatch('nexus-toast', message: trans_choice('{1} Pedido enviado para 1 pessoa.|[2,*] Pedido enviado para :count pessoas.', $result['sent'], ['count' => $result['sent']]), tone: 'success');
+    }
+
+    private static function maskEmail(string $email): string
+    {
+        [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
+
+        return mb_substr($local, 0, 2).str_repeat('•', max(1, min(6, mb_strlen($local) - 2))).'@'.$domain;
     }
 
     #[On('nexus-context-updated')]
@@ -253,6 +348,48 @@ class BaptismListReportPage extends Component
         }
     }
 
+    public function setPageBreak(string $sectionKey, string $mode, BaptismListPageBreaks $breaks): void
+    {
+        $report = $this->maintainableReport();
+        if ($report) {
+            $breaks->set($report, $sectionKey, $mode);
+        }
+    }
+
+    public function editClosingNote(): void
+    {
+        $report = $this->maintainableReport();
+        if ($report) {
+            $this->closingNote = BaptismListClosingNote::text($report);
+            $this->editingClosingNote = true;
+            $this->resetValidation('closingNote');
+        }
+    }
+
+    public function cancelClosingNote(): void
+    {
+        $this->editingClosingNote = false;
+        $this->resetValidation('closingNote');
+    }
+
+    public function saveClosingNote(BaptismListClosingNote $notes): void
+    {
+        $report = $this->maintainableReport();
+        if ($report) {
+            $notes->set($report, $this->closingNote, auth()->user());
+            $this->editingClosingNote = false;
+        }
+    }
+
+    public function restoreClosingNote(BaptismListClosingNote $notes): void
+    {
+        $report = $this->maintainableReport();
+        if ($report) {
+            $notes->set($report, '', auth()->user());
+            $this->editingClosingNote = false;
+        }
+    }
+
     protected function maintainableReport(): ?BaptismListReport
     {
         $report = $this->currentReport();
@@ -330,7 +467,7 @@ class BaptismListReportPage extends Component
             $approverName = User::query()->whereKey($publication['approved_by'])->value('name');
             if (! empty($publication['approved_at'])) {
                 $approvedAtLabel = Carbon::parse($publication['approved_at'])
-                    ->timezone(\App\Services\BaptismListDocumentBlocks::DISPLAY_TIMEZONE)
+                    ->timezone(BaptismListDocumentBlocks::DISPLAY_TIMEZONE)
                     ->format('d/m/Y H:i');
             }
         }
@@ -342,9 +479,23 @@ class BaptismListReportPage extends Component
             $rejectorName = User::query()->whereKey($rejection['rejected_by'])->value('name');
             if (! empty($rejection['rejected_at'])) {
                 $rejectedAtLabel = Carbon::parse($rejection['rejected_at'])
-                    ->timezone(\App\Services\BaptismListDocumentBlocks::DISPLAY_TIMEZONE)
+                    ->timezone(BaptismListDocumentBlocks::DISPLAY_TIMEZONE)
                     ->format('d/m/Y H:i');
             }
+        }
+
+        $canRequestApproval = $canApprovePublication && auth()->user()->can('requestApproval', $report);
+        $lastRequest = collect($report?->meta['approval_requests'] ?? [])->last();
+        $lastApprovalRequest = null;
+        if (is_array($lastRequest)) {
+            $lastApprovalRequest = [
+                'by' => User::query()->whereKey($lastRequest['requested_by'] ?? 0)->value('name'),
+                'at' => isset($lastRequest['at'])
+                    ? Carbon::parse($lastRequest['at'])->timezone(BaptismListDocumentBlocks::DISPLAY_TIMEZONE)->format('d/m/Y H:i')
+                    : null,
+                'sent' => count($lastRequest['sent_to'] ?? []),
+                'failed' => count($lastRequest['failed_to'] ?? []),
+            ];
         }
 
         $staleBulletinCount = ($report && $regionalId)
@@ -359,6 +510,8 @@ class BaptismListReportPage extends Component
             'canCheckList' => $canCheckList,
             'checkedByMe' => $checkedByMe,
             'canApprovePublication' => $canApprovePublication,
+            'canRequestApproval' => $canRequestApproval,
+            'lastApprovalRequest' => $lastApprovalRequest,
             'approverName' => $approverName,
             'approvedAtLabel' => $approvedAtLabel,
             'rejectionReason' => $rejectionReason,
@@ -377,6 +530,10 @@ class BaptismListReportPage extends Component
             'introListSections' => BaptismListReportBuilder::INTRO_LIST_MEETING_SECTIONS,
             'textSections' => BaptismListReportBuilder::TEXT_SECTIONS,
             'regionalMeetingsKey' => BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY,
+            'pageBreaks' => BaptismListPageBreaks::breaks($report),
+            'closingNoteText' => BaptismListClosingNote::text($report),
+            'closingNoteCustom' => BaptismListClosingNote::isCustom($report),
+            'canMaintain' => auth()->user()?->canMaintainSecretaria() ?? false,
         ]);
     }
 

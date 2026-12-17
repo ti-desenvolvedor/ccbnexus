@@ -126,6 +126,91 @@
                 </p>
             @endif
 
+            @if ($canRequestApproval)
+                <div class="mt-3 flex flex-col gap-3 rounded-xl border border-primary-200/70 bg-primary-50/50 px-3 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-primary-800/60 dark:bg-primary-900/20">
+                    <div class="min-w-0 text-sm">
+                        <p class="font-semibold text-slate-900 dark:text-slate-100">Pedir verificação e aprovação por e-mail</p>
+                        @if ($lastApprovalRequest)
+                            <p class="mt-0.5 text-slate-600 dark:text-slate-300">
+                                Último envio{{ $lastApprovalRequest['by'] ? ' por '.$lastApprovalRequest['by'] : '' }}{{ $lastApprovalRequest['at'] ? ' · '.$lastApprovalRequest['at'] : '' }}
+                                · {{ $lastApprovalRequest['sent'] }} {{ $lastApprovalRequest['sent'] === 1 ? 'pessoa' : 'pessoas' }}
+                                @if ($lastApprovalRequest['failed'] > 0)
+                                    <span class="font-semibold text-rose-700 dark:text-rose-300">· {{ $lastApprovalRequest['failed'] }} com falha</span>
+                                @endif
+                            </p>
+                        @else
+                            <p class="mt-0.5 text-slate-600 dark:text-slate-300">Quem tem perfil de aprovação nesta regional recebe o resumo e o link desta revisão.</p>
+                        @endif
+                    </div>
+                    <button type="button" wire:click="openApprovalRequest" wire:loading.attr="disabled" wire:target="openApprovalRequest"
+                        class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-primary-700 shadow-sm ring-1 ring-inset ring-primary-200 hover:bg-primary-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-60 dark:bg-slate-950 dark:text-primary-200 dark:ring-primary-800 dark:hover:bg-slate-900">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" stroke-width="2" /><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3.5 6.5l8.5 6 8.5-6" /></svg>
+                        {{ $lastApprovalRequest ? 'Enviar de novo' : 'Enviar para aprovação' }}
+                    </button>
+                </div>
+
+                <x-modal name="baptism-request" :show="$errors->has('approvalRecipients') || $errors->has('approvalNote')" focusable maxWidth="lg">
+                    <form wire:submit="sendApprovalRequest" role="dialog" aria-modal="true" aria-labelledby="baptism-request-title" class="bg-white dark:bg-slate-950" x-on:baptism-request-sent.window="$dispatch('close')">
+                        <header class="flex items-center justify-between gap-3 border-b border-slate-200 bg-primary-50 px-4 py-4 dark:border-slate-800 dark:bg-primary-900/30">
+                            <div class="min-w-0">
+                                <h2 id="baptism-request-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">Enviar para aprovação</h2>
+                                <p class="text-xs text-slate-600 dark:text-slate-300">Lista de {{ $report->issue_date->format('d/m/Y') }} · R{{ sprintf('%02d', $report->revision) }}</p>
+                            </div>
+                            <button type="button" x-on:click="$dispatch('close')" aria-label="Fechar" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-300 dark:hover:bg-slate-900">{!! $closeIcon !!}</button>
+                        </header>
+
+                        <div class="max-h-[60vh] overflow-y-auto px-4 py-5">
+                            @if ($approvalCandidates === [])
+                                <div class="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center dark:border-slate-700">
+                                    <p class="text-sm font-semibold text-slate-900 dark:text-slate-100">Ninguém com perfil de aprovação nesta regional</p>
+                                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Peça a um administrador para dar o perfil da secretaria a quem aprova as listas, com e-mail no cadastro.</p>
+                                </div>
+                            @else
+                                @foreach ([true => 'Podem aprovar', false => 'Podem verificar'] as $approves => $groupLabel)
+                                    @php($group = array_values(array_filter($approvalCandidates, fn ($c) => $c['can_approve'] === (bool) $approves)))
+                                    @if ($group !== [])
+                                        <fieldset class="{{ $approves ? '' : 'mt-5' }}">
+                                            <legend class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ $groupLabel }}</legend>
+                                            <ul class="mt-2 space-y-1.5">
+                                                @foreach ($group as $candidate)
+                                                    <li wire:key="approval-candidate-{{ $candidate['id'] }}">
+                                                        <label class="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3 py-2 hover:bg-slate-50 has-[:checked]:border-primary-300 has-[:checked]:bg-primary-50/60 dark:border-slate-800 dark:hover:bg-slate-900 dark:has-[:checked]:border-primary-700 dark:has-[:checked]:bg-primary-900/20">
+                                                            <input type="checkbox" wire:model="approvalRecipients" value="{{ $candidate['id'] }}" class="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500" />
+                                                            <span class="min-w-0 flex-1">
+                                                                <span class="block truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{{ $candidate['name'] }}</span>
+                                                                <span class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ $candidate['email'] }}</span>
+                                                            </span>
+                                                        </label>
+                                                    </li>
+                                                @endforeach
+                                            </ul>
+                                        </fieldset>
+                                    @endif
+                                @endforeach
+
+                                <label for="baptism-request-note" class="mt-5 block text-xs font-semibold text-slate-700 dark:text-slate-200">Mensagem (opcional)</label>
+                                <textarea id="baptism-request-note" wire:model="approvalNote" rows="3" maxlength="500" placeholder="Ex.: Incluí os batismos de domingo. Podem conferir até quinta?" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-950"></textarea>
+                                @error('approvalNote') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
+                            @endif
+                            @error('approvalRecipients') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
+                        </div>
+
+                        <footer class="flex flex-col gap-2 border-t border-slate-200 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+                            <p class="text-xs text-slate-500 dark:text-slate-400">A aprovação continua dentro do sistema, com login.</p>
+                            <div class="flex flex-col gap-2 sm:flex-row">
+                                <button type="button" x-on:click="$dispatch('close')" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">Cancelar</button>
+                                @if ($approvalCandidates !== [])
+                                    <button type="submit" wire:loading.attr="disabled" wire:target="sendApprovalRequest" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary-600 px-4 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-60">
+                                        <span wire:loading.remove wire:target="sendApprovalRequest">Enviar para <span x-text="$wire.approvalRecipients.length"></span></span>
+                                        <span wire:loading wire:target="sendApprovalRequest">Enviando…</span>
+                                    </button>
+                                @endif
+                            </div>
+                        </footer>
+                    </form>
+                </x-modal>
+            @endif
+
             @if ($canApprovePublication && $report->status !== \App\Models\BaptismListReport::STATUS_READY)
                 <div class="mt-3 flex flex-wrap gap-2">
                     @if ($checks->isNotEmpty() && ! $confirmationBlocked)
