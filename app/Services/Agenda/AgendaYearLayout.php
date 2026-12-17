@@ -618,8 +618,8 @@ class AgendaYearLayout
     {
         $month = (int) $monthStart->month;
         $year = (int) $monthStart->year;
-        $cursor = $monthStart->copy()->startOfWeek();
-        $gridEnd = $monthStart->copy()->endOfMonth()->endOfWeek()->addDay()->startOfDay();
+        $cursor = $monthStart->copy()->startOfWeek(CarbonInterface::MONDAY);
+        $gridEnd = $monthStart->copy()->endOfMonth()->endOfWeek(CarbonInterface::SUNDAY)->addDay()->startOfDay();
         $weeks = [];
         $week = [];
         $today = now(config('app.timezone'))->toDateString();

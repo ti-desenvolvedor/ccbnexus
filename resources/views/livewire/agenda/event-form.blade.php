@@ -554,6 +554,35 @@
                         </div>
                     @endif
 
+                    @if ($seriesUpcoming->isNotEmpty())
+                        <section aria-labelledby="series-upcoming-title" class="rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-slate-800">
+                            <h3 id="series-upcoming-title" class="font-semibold text-slate-900 dark:text-slate-100">Próximas datas da série</h3>
+                            <p class="mt-1 text-slate-600 dark:text-slate-300">Para mudar ou cancelar uma data sem mexer nas outras, use «Alterar só esta data». As alterações acima, na regra, valem para todas.</p>
+                            <ul class="nexus-scroll mt-3 max-h-96 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
+                                @foreach ($seriesUpcoming as $date)
+                                    @php
+                                        $dateStart = $date->starts_at->timezone(config('app.timezone'))->locale(app()->getLocale());
+                                    @endphp
+                                    <li wire:key="series-date-{{ $date->id }}" @class(['flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between', 'rounded-lg bg-amber-50 px-2 dark:bg-amber-950/40' => $highlightOccurrenceId === $date->id])>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span @class(['first-letter:uppercase', 'text-slate-500 line-through' => $date->status === 'cancelled'])>{{ $dateStart->translatedFormat('D, d/m/Y') }} · {{ $dateStart->format('H:i') }}</span>
+                                            @if ($date->status === 'cancelled')
+                                                <x-ui.badge tone="danger">Cancelada</x-ui.badge>
+                                            @elseif ($date->isRescheduledOccurrence())
+                                                <x-ui.badge tone="warning">Remarcada (era {{ $date->recurrence_original_starts_at->timezone(config('app.timezone'))->format('d/m') }})</x-ui.badge>
+                                            @endif
+                                        </div>
+                                        @can('update', $date)
+                                            <button type="button" wire:click="$dispatch('agenda-quick-edit', { eventId: {{ $date->id }} })" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-3 text-sm font-semibold text-primary-700 hover:bg-slate-50 dark:border-slate-700 dark:text-primary-300 dark:hover:bg-slate-800">
+                                                {{ $date->status === 'cancelled' ? 'Ver esta data' : 'Alterar só esta data' }}
+                                            </button>
+                                        @endcan
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </section>
+                    @endif
+
                     @if ($seriesExceptions->isNotEmpty())
                         <section aria-labelledby="series-exceptions-title" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
                             <h3 id="series-exceptions-title" class="font-semibold">Datas alteradas nesta série</h3>

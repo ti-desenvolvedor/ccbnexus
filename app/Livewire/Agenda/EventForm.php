@@ -24,6 +24,8 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\On;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 class EventForm extends Component
@@ -33,6 +35,9 @@ class EventForm extends Component
     public string $tab = 'main';
 
     public ?Event $event = null;
+
+    #[Url(as: 'data', history: false)]
+    public ?int $highlightOccurrenceId = null;
 
     public ?int $restoringOccurrenceId = null;
 
@@ -150,11 +155,14 @@ class EventForm extends Component
         if ($this->event) {
             $event = $this->event;
             if ($event->is_occurrence && $event->parent_event_id) {
-                $this->redirect(route('agenda.events.edit', $event->parent_event_id), navigate: true);
+                $this->redirect(route('agenda.events.edit', ['event' => $event->parent_event_id, 'data' => $event->id]), navigate: true);
 
                 return;
             }
             $this->authorize('update', $event);
+            if ($this->highlightOccurrenceId) {
+                $this->tab = 'recurrence';
+            }
             $event->load('publicPositions');
             $this->regional_id = $event->regional_id;
             $this->administration_id = $event->administration_id;
@@ -875,6 +883,9 @@ class EventForm extends Component
         $this->redirect(route('agenda.events.index'), navigate: true);
     }
 
+    #[On('agenda-events-changed')]
+    public function refreshSeriesDates(): void {}
+
     public function startRestoreOccurrence(int $occurrenceId): void
     {
         $this->restoringOccurrenceId = $occurrenceId;
@@ -1060,6 +1071,15 @@ class EventForm extends Component
             'audiencePicker' => $audiencePicker,
             'recurrenceSeriesWeekday' => $recurrenceSeriesWeekday,
             'recurrencePreview' => $recurrencePreview,
+            'seriesUpcoming' => $this->event?->exists && ! $this->event->parent_event_id
+                ? Event::query()
+                    ->where('parent_event_id', $this->event->id)
+                    ->where('is_occurrence', true)
+                    ->where('ends_at', '>=', now())
+                    ->orderBy('starts_at')
+                    ->limit(60)
+                    ->get(['id', 'regional_id', 'administration_id', 'event_type_id', 'parent_event_id', 'is_occurrence', 'starts_at', 'ends_at', 'status', 'recurrence_original_starts_at'])
+                : collect(),
             'seriesExceptions' => $this->event?->exists && ! $this->event->parent_event_id
                 ? Event::query()
                     ->where('parent_event_id', $this->event->id)

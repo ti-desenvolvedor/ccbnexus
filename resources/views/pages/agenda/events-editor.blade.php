@@ -12,6 +12,7 @@
             </p>
         @endcan
         <livewire:agenda.event-form :event="$event" wire:key="ev-{{ $event->id }}" />
+        <livewire:agenda.event-quick-drawer />
     @else
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary-200/70 bg-primary-50/60 px-4 py-2.5 text-sm dark:border-primary-800/60 dark:bg-primary-900/20">
             <p class="text-slate-700 dark:text-slate-200">{{ __('Primeira vez cadastrando? Veja o passo a passo com um evento de exemplo.') }}</p>

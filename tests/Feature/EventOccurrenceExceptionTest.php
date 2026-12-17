@@ -330,6 +330,61 @@ class EventOccurrenceExceptionTest extends TestCase
         $this->assertNotSame('cancelled', $december->fresh()->status);
     }
 
+    public function test_series_form_lists_upcoming_dates_with_single_date_action(): void
+    {
+        $series = $this->firstSundaySeries();
+        $december = $this->occurrenceOn($series, '2027-12-05');
+        $this->service()->reschedule($december, $this->editor, [
+            'starts_at' => '2027-11-28T09:00',
+            'ends_at' => '2027-11-28T11:00',
+            'reason' => 'Antecipado em reunião',
+        ]);
+        $this->actingAs($this->editor);
+
+        Livewire::test(EventForm::class, ['event' => $series->fresh()])
+            ->set('tab', 'recurrence')
+            ->assertSee('Próximas datas da série')
+            ->assertSee('Alterar só esta data')
+            ->assertSee('Remarcada (era 05/12)')
+            ->assertSeeHtml("eventId: {$december->id}");
+    }
+
+    public function test_series_form_is_forbidden_without_edit_permission(): void
+    {
+        $series = $this->firstSundaySeries();
+        $viewer = User::factory()->create(['regional_id' => $this->regional->id, 'is_super_admin' => false]);
+        $viewer->givePermissionTo(['visualizar_evento']);
+        $this->actingAs($viewer);
+
+        Livewire::test(EventForm::class, ['event' => $series->fresh()])
+            ->assertForbidden();
+    }
+
+    public function test_occurrence_edit_url_opens_series_on_that_date(): void
+    {
+        $series = $this->firstSundaySeries();
+        $december = $this->occurrenceOn($series, '2027-12-05');
+        $this->actingAs($this->editor);
+
+        Livewire::test(EventForm::class, ['event' => $december])
+            ->assertRedirect(route('agenda.events.edit', ['event' => $series->id, 'data' => $december->id]));
+
+        Livewire::withQueryParams(['data' => $december->id])
+            ->test(EventForm::class, ['event' => $series->fresh()])
+            ->assertSet('tab', 'recurrence')
+            ->assertSet('highlightOccurrenceId', $december->id);
+    }
+
+    public function test_editor_page_includes_the_date_drawer(): void
+    {
+        $series = $this->firstSundaySeries();
+        $this->actingAs($this->editor);
+
+        $this->get(route('agenda.events.edit', $series))
+            ->assertOk()
+            ->assertSeeLivewire(EventQuickDrawer::class);
+    }
+
     private function service(): EventOccurrenceService
     {
         return app(EventOccurrenceService::class);

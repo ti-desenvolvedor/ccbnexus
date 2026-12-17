@@ -25,8 +25,8 @@ class AgendaMonthLayout
         }
 
         $byDay = $this->eventsByDay($result, $start, $end);
-        $cursor = $start->copy()->startOfWeek();
-        $gridEnd = $end->copy()->subDay()->endOfWeek()->addDay()->startOfDay();
+        $cursor = $start->copy()->startOfWeek(CarbonInterface::MONDAY);
+        $gridEnd = $end->copy()->subDay()->endOfWeek(CarbonInterface::SUNDAY)->addDay()->startOfDay();
         $weeks = [];
         $week = [];
 
