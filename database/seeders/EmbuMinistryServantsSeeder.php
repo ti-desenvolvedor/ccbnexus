@@ -28,7 +28,7 @@ class EmbuMinistryServantsSeeder extends Seeder
         $this->assignLabeledEvents($regional, $servants);
     }
 
-    private function anciaoPosition(Regional $regional): PublicPosition
+    public function anciaoPosition(Regional $regional): PublicPosition
     {
         $department = PublicDepartment::query()->firstOrCreate(
             [

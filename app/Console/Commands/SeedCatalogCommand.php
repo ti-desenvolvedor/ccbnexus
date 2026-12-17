@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use Database\Seeders\CcbReferenceDataSeeder;
+use Database\Seeders\EmbuMarkings2027Seeder;
 use Database\Seeders\EmbuMinistryServantsSeeder;
 use Database\Seeders\EventTypeAudiencePresetSeeder;
 use Database\Seeders\RegionalBaptismListNoticesSeeder;
@@ -27,6 +28,7 @@ class SeedCatalogCommand extends Command
             RegionalEmbuArtesAgenda2027Seeder::class,
             RegionalBaptismListNoticesSeeder::class,
             EmbuMinistryServantsSeeder::class,
+            EmbuMarkings2027Seeder::class,
         ];
 
         foreach ($seeders as $seeder) {

@@ -18,11 +18,13 @@ class DatabaseSeeder extends Seeder
             EventTypeAudiencePresetSeeder::class,
             MinimalOrganizationSeeder::class,
             ItapecericaDaSerraPrayerHousesSeeder::class,
+            EmbuGuacuJuquitibaAdministrationsSeeder::class,
             PublicAudienceTaxonomySeeder::class,
             DevAdminUserSeeder::class,
             RegionalEmbuArtesAgenda2026Seeder::class,
             RegionalEmbuArtesAgenda2027Seeder::class,
             EmbuMinistryServantsSeeder::class,
+            EmbuMarkings2027Seeder::class,
         ]);
     }
 }

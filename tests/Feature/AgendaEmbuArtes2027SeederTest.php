@@ -9,6 +9,9 @@ use App\Models\Regional;
 use App\Models\User;
 use App\Services\Agenda\AgendaSeriesSummary;
 use App\Services\Agenda\RecurrenceHorizon;
+use App\Services\BaptismListDocumentBlocks;
+use App\Services\BaptismListReportBuilder;
+use Carbon\Carbon;
 use Database\Seeders\CcbReferenceDataSeeder;
 use Database\Seeders\RegionalEmbuArtesAgenda2026Seeder;
 use Database\Seeders\RegionalEmbuArtesAgenda2027Seeder;
@@ -194,6 +197,45 @@ class AgendaEmbuArtes2027SeederTest extends TestCase
             1,
             Event::query()->where('parent_event_id', $parent->id)->whereDate('starts_at', '2026-12-12')->count(),
         );
+
+        $this->travelBack();
+    }
+
+    public function test_porteiros_meeting_uses_the_2026_bulletin_text(): void
+    {
+        $this->travelTo('2026-12-15 10:00:00');
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(CcbReferenceDataSeeder::class);
+        $user = User::factory()->create(['is_super_admin' => true]);
+        $this->seed(RegionalEmbuArtesAgenda2027Seeder::class);
+
+        $regional = Regional::query()->where('slug', 'embu-das-artes')->firstOrFail();
+        $report = app(BaptismListReportBuilder::class)->generateOrSync($regional->id, Carbon::parse('2027-01-01'), $user);
+        $item = $report->items->first(fn ($i) => str_starts_with((string) ($i->payload['title'] ?? ''), 'Reunião Regional Anual de Ensinamentos para Porteiros'));
+
+        $this->assertNotNull($item);
+        $this->assertSame('reunioes', $item->section_key);
+        $this->assertSame(
+            'Reunião Regional Anual de Ensinamentos para Porteiros, Irmãs Auxiliares da Porta, Operadores do Som e Brigadistas dos municípios Embu das Artes, Itapecerica da Serra, Taboão da Serra e São Lourenço da Serra',
+            $item->payload['title'],
+        );
+        $this->assertSame(
+            '<p>No dia <b>23/01</b>, sábado, às <b>09:00</b> horas, haverá essa reunião na casa de oração <b>central de Embu das Artes</b> para os irmãos Porteiros, irmãs Auxiliares da Porta, Operadores de Som, Fundo Bíblico, Escriturários, Brigadistas, Comodatários e o Ministério da Regional.</p>',
+            $item->payload['description'],
+        );
+
+        $titles = collect(BaptismListDocumentBlocks::build($report, BaptismListDocumentBlocks::orderedSections($report)))
+            ->pluck('title')
+            ->filter()
+            ->values();
+        $jovens = $titles->search('Cultos para Jovens Acima de 12 Anos');
+        $mocidade = $titles->search(fn ($t) => str_starts_with($t, 'Reuniões da Mocidade'));
+        $ensaios = $titles->search('Ensaios Regionais');
+        $this->assertSame(0, $titles->search('Batismos'));
+        $this->assertNotFalse($jovens);
+        $this->assertNotFalse($mocidade);
+        $this->assertNotFalse($ensaios);
+        $this->assertTrue($jovens < $mocidade && $mocidade < $ensaios, $titles->implode(' / '));
 
         $this->travelBack();
     }

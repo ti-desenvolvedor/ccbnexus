@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\PasswordStrength;
 use Carbon\Carbon;
 use Database\Seeders\CcbReferenceDataSeeder;
+use Database\Seeders\EmbuMarkings2027Seeder;
 use Database\Seeders\EventTypeAudiencePresetSeeder;
 use Database\Seeders\RegionalBaptismListNoticesSeeder;
 use Database\Seeders\RegionalEmbuArtesAgenda2026Seeder;
@@ -36,6 +37,7 @@ class SeedEmbuAgendaCommand extends Command
         $this->call('db:seed', ['--class' => RegionalEmbuArtesAgenda2026Seeder::class, '--force' => true]);
         $this->call('db:seed', ['--class' => RegionalEmbuArtesAgenda2027Seeder::class, '--force' => true]);
         $this->call('db:seed', ['--class' => RegionalBaptismListNoticesSeeder::class, '--force' => true]);
+        $this->call('db:seed', ['--class' => EmbuMarkings2027Seeder::class, '--force' => true]);
 
         $embu = Regional::query()->where('slug', 'embu-das-artes')->first();
         if (! $embu) {

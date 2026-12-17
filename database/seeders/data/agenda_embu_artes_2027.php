@@ -940,7 +940,9 @@ return [
     // REUNIÕES REGIONAIS ANUAIS
     [
         'excel_key' => '2027-porteiros-ea',
-        'title' => 'Reunião Regional Anual de Ensinamentos para Porteiros, Irmãs auxiliares da porta, Operadores do Som e Brigadistas - EA - Central',
+        'title' => 'Reunião Regional Anual de Ensinamentos para Porteiros, Irmãs Auxiliares da Porta, Operadores do Som e Brigadistas dos municípios Embu das Artes, Itapecerica da Serra, Taboão da Serra e São Lourenço da Serra',
+        // Texto do comunicado como saiu na lista de 2026.
+        'description' => '<p>No dia <b>{day_month}</b>, {weekday}, às <b>{time}</b> horas, haverá essa reunião na casa de oração <b>central de Embu das Artes</b> para os irmãos Porteiros, irmãs Auxiliares da Porta, Operadores de Som, Fundo Bíblico, Escriturários, Brigadistas, Comodatários e o Ministério da Regional.</p>',
         'type' => 'reuniao',
         'location_key' => 'ea-central',
         'time' => '09:00',
