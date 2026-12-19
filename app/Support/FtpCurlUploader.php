@@ -509,9 +509,10 @@ final class FtpCurlUploader
 
     private function buildUrl(string $fileName): string
     {
-        $fileName = ltrim(str_replace('\\', '/', $fileName), '/');
+        // O cURL rejeita o URL ("Bad path") com espaços, parênteses ou acentos crus.
+        $path = implode('/', array_map('rawurlencode', $this->splitPath($fileName)));
 
-        return sprintf('ftp://%s:%d/%s', $this->host, $this->port, $fileName);
+        return sprintf('ftp://%s:%d/%s', $this->host, $this->port, $path);
     }
 
     /**

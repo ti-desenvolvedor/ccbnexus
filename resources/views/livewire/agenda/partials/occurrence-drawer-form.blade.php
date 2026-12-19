@@ -9,7 +9,7 @@
                 <p class="mt-2 font-semibold">{{ __('Esta data já foi remarcada.') }}</p>
             @endif
             @if ($exceptionReason !== '')
-                <p class="mt-1">{{ __('Motivo registado:') }} {{ $exceptionReason }}</p>
+                <p class="mt-1">{{ __('Motivo registrado:') }} {{ $exceptionReason }}</p>
             @endif
         </div>
 
