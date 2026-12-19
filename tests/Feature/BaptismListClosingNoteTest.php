@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Secretaria\BaptismListReportPage;
 use App\Models\BaptismListReport;
+use App\Models\BaptismListReportItem;
 use App\Models\Event;
 use App\Models\EventType;
 use App\Models\Regional;
@@ -33,9 +34,9 @@ class BaptismListClosingNoteTest extends TestCase
 
         Livewire::actingAs($user)->test(BaptismListReportPage::class)
             ->set('screen', 'visualizacao')
-            ->assertSee(BaptismListDocumentBlocks::CLOSING_NOTE)
+            ->assertSee(BaptismListDocumentBlocks::CLOSING_NOTE_SINGLE_COLLECTION)
             ->call('editClosingNote')
-            ->assertSet('closingNote', BaptismListDocumentBlocks::CLOSING_NOTE)
+            ->assertSet('closingNote', BaptismListDocumentBlocks::CLOSING_NOTE_SINGLE_COLLECTION)
             ->set('closingNote', self::CUSTOM)
             ->call('saveClosingNote')
             ->assertHasNoErrors()
@@ -48,7 +49,7 @@ class BaptismListClosingNoteTest extends TestCase
         $highlight = view('reports.baptism-list.pdf-destaque', ['report' => $report, 'sections' => $sections])->render();
         $escaped = e(self::CUSTOM);
         $this->assertStringContainsString($escaped, $classic);
-        $this->assertStringNotContainsString(BaptismListDocumentBlocks::CLOSING_NOTE, $classic);
+        $this->assertStringNotContainsString(BaptismListDocumentBlocks::CLOSING_NOTE_SINGLE_COLLECTION, $classic);
         $this->assertStringContainsString($escaped, $highlight);
 
         $docx = tempnam(sys_get_temp_dir(), 'docx');
@@ -69,6 +70,43 @@ class BaptismListClosingNoteTest extends TestCase
         $revision = app(BaptismListReportBuilder::class)->generateOrSync($regional->id, Carbon::parse('2026-10-15'), $user, true);
         $this->assertGreaterThan($report->revision, $revision->revision);
         $this->assertSame(self::CUSTOM, $revision->meta['closing_note']);
+    }
+
+    public function test_default_text_depends_on_visible_special_collection_and_custom_text_wins(): void
+    {
+        [$regional, $user, $report] = $this->bulletin();
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        $render = fn () => view('reports.baptism-list.pdf', [
+            'report' => $report->fresh(['items', 'regional']),
+            'sections' => BaptismListDocumentBlocks::orderedSections($report->fresh(['items', 'regional'])),
+        ])->render();
+
+        $this->assertStringContainsString(BaptismListDocumentBlocks::CLOSING_NOTE_SINGLE_COLLECTION, $render());
+        $this->assertStringNotContainsString('Nas demais datas', $render());
+
+        $collection = BaptismListReportItem::query()->create([
+            'baptism_list_report_id' => $report->id,
+            'section_key' => 'coletas-especiais',
+            'sort_order' => 600,
+            'is_visible' => true,
+            'source_type' => 'manual',
+            'payload' => ['title' => 'Coleta especial', 'body' => 'Dia 25/12 coleta para Construções.'],
+        ]);
+        $this->assertStringContainsString(BaptismListDocumentBlocks::CLOSING_NOTE, $render());
+
+        $collection->update(['is_visible' => false]);
+        $this->assertStringNotContainsString('Nas demais datas', $render());
+
+        $collection->update(['is_visible' => true]);
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->call('editClosingNote')
+            ->assertSet('closingNote', BaptismListDocumentBlocks::CLOSING_NOTE)
+            ->set('closingNote', self::CUSTOM)
+            ->call('saveClosingNote')
+            ->assertHasNoErrors();
+        $this->assertStringContainsString(e(self::CUSTOM), $render());
+        $this->assertStringNotContainsString('Nas demais datas', $render());
     }
 
     public function test_empty_text_restores_default_and_long_text_is_refused(): void
@@ -98,7 +136,7 @@ class BaptismListClosingNoteTest extends TestCase
         $viewer->givePermissionTo('visualizar_relatorios');
         Livewire::actingAs($viewer)->test(BaptismListReportPage::class)
             ->set('screen', 'visualizacao')
-            ->assertSee(BaptismListDocumentBlocks::CLOSING_NOTE)
+            ->assertSee(BaptismListDocumentBlocks::CLOSING_NOTE_SINGLE_COLLECTION)
             ->assertDontSee('Editar texto')
             ->set('closingNote', self::CUSTOM)
             ->call('saveClosingNote')

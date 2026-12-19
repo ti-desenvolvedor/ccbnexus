@@ -247,9 +247,31 @@
                                 @endforeach
                             </div>
                             @if ($breakMode === 'column')
-                                <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{{ __('No Word a nova coluna não se aplica; use Nova página se precisar dela também no Word.') }}</p>
+                                <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{{ __('Se a secção já estiver na coluna da direita, passa para a página seguinte.') }}</p>
                             @endif
                         </div>
+
+                        @if (in_array($section, $groupableSections, true))
+                            @php $layoutMode = in_array($section, $groupedSections, true) ? 'agrupado' : 'padrao'; @endphp
+                            <div role="group" aria-labelledby="layout-{{ $section }}" class="space-y-1">
+                                <p id="layout-{{ $section }}" class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ __('Modelo no PDF e no Word') }}</p>
+                                <div class="grid grid-cols-2 gap-2">
+                                    @foreach (['padrao' => __('Por secção'), 'agrupado' => __('Agrupado')] as $mode => $label)
+                                        <button
+                                            type="button"
+                                            wire:click="setLayout('{{ $section }}', '{{ $mode }}')"
+                                            aria-pressed="{{ $layoutMode === $mode ? 'true' : 'false' }}"
+                                            class="inline-flex min-h-11 items-center justify-center rounded-xl px-3 py-2 text-center text-sm font-semibold leading-snug focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 {{ $layoutMode === $mode ? 'bg-primary-600 text-white' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100' }}"
+                                        >{{ $label }}</button>
+                                    @endforeach
+                                </div>
+                                <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                                    {{ $isRegionalMeetings
+                                        ? __('Agrupado: eventos e reuniões regionais numa faixa só, com o título de cada um sublinhado.')
+                                        : __('Agrupado: eventos na mesma data e horário ficam numa célula só.') }}
+                                </p>
+                            </div>
+                        @endif
                     @endif
                 </div>
 

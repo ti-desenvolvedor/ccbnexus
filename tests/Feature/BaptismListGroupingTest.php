@@ -1,0 +1,189 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Livewire\Secretaria\BaptismListReportPage;
+use App\Models\BaptismListReport;
+use App\Models\Event;
+use App\Models\EventType;
+use App\Models\Regional;
+use App\Models\User;
+use App\Services\BaptismListDocumentBlocks;
+use App\Services\BaptismListDocxExporter;
+use App\Services\BaptismListGrouping;
+use App\Services\BaptismListReportBuilder;
+use Carbon\Carbon;
+use Database\Seeders\CcbReferenceDataSeeder;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Spatie\Activitylog\Models\Activity;
+use Tests\TestCase;
+use ZipArchive;
+
+class BaptismListGroupingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_defaults_group_recurring_lists_and_rco_but_keep_regional_meetings_per_section(): void
+    {
+        [, , $report] = $this->bulletin();
+
+        foreach (['batismos', 'mocidade', 'jovens12', 'ensaios', 'santa-ceia', 'rco'] as $key) {
+            $this->assertTrue(BaptismListGrouping::grouped($report, $key), $key);
+        }
+        foreach (['reunioes-regionais', 'rma', 'rla', 'rlm'] as $key) {
+            $this->assertFalse(BaptismListGrouping::grouped($report, $key), $key);
+        }
+
+        $html = $this->classic($report);
+
+        $this->assertStringContainsString('<td class="date" rowspan="2">20/10</td>', $html);
+        $this->assertStringContainsString('<h2 class="section">Reunião Quadrimestral DEPAC</h2>', $html);
+        $this->assertStringNotContainsString('<p class="meeting-title">', $html);
+    }
+
+    public function test_choices_from_the_first_per_section_version_are_still_read(): void
+    {
+        [, , $report] = $this->bulletin();
+        $report->meta = array_merge($report->meta ?? [], ['grouped_sections' => ['reunioes-regionais']]);
+
+        $this->assertTrue(BaptismListGrouping::grouped($report, 'reunioes-regionais'));
+        $this->assertTrue(BaptismListGrouping::grouped($report, 'batismos'));
+    }
+
+    public function test_maintainer_switches_sections_and_pdf_word_and_next_revision_follow(): void
+    {
+        [$regional, $user, $report] = $this->bulletin();
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->assertSee('Modelo no PDF e no Word')
+            ->call('setLayout', 'batismos', BaptismListGrouping::STANDARD)
+            ->assertHasNoErrors();
+
+        $report = $report->fresh(['items', 'regional']);
+        $this->assertFalse(BaptismListGrouping::grouped($report, 'batismos'));
+        $this->assertTrue(BaptismListGrouping::grouped($report, 'santa-ceia'));
+        $this->assertTrue(Activity::query()->where('event', 'layout_updated')->where('subject_id', $report->id)->exists());
+
+        $perSection = $this->classic($report);
+        $this->assertStringNotContainsString('rowspan=', $perSection);
+        $this->assertSame(2, substr_count($perSection, '<td class="date">20/10</td>'));
+
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->call('setLayout', 'batismos', BaptismListGrouping::GROUPED);
+
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->call('setLayout', 'reunioes-regionais', BaptismListGrouping::GROUPED);
+        $report = $report->fresh(['items', 'regional']);
+
+        $html = $this->classic($report);
+        $this->assertStringContainsString('<p class="meeting-title">Reunião Quadrimestral DEPAC</p>', $html);
+        $this->assertStringNotContainsString('<h2 class="section">Reunião Quadrimestral DEPAC</h2>', $html);
+        $this->assertStringContainsString('<h3 class="group">Reuniões Regionais', $html);
+        $this->assertStringContainsString('<td class="date" rowspan="2">20/10</td>', $html);
+        $this->assertSame(1, substr_count($html, '>20/10</td>'));
+        $this->assertStringContainsString('<tr class="cont">', $html);
+        $this->assertStringContainsString('<p class="intro">', $html);
+
+        $docx = tempnam(sys_get_temp_dir(), 'docx');
+        file_put_contents($docx, app(BaptismListDocxExporter::class)->binary($report, BaptismListDocumentBlocks::orderedSections($report)));
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($docx) === true);
+        $xml = (string) $zip->getFromName('word/document.xml');
+        $zip->close();
+        @unlink($docx);
+        $this->assertTrue((new \DOMDocument)->loadXML($xml));
+        $this->assertStringContainsString('w:vMerge w:val="restart"', $xml);
+        $this->assertStringContainsString('w:vMerge w:val="continue"', $xml);
+
+        $revision = app(BaptismListReportBuilder::class)->generateOrSync($regional->id, Carbon::parse('2026-10-15'), $user, true);
+        $this->assertSame(BaptismListGrouping::GROUPED, $revision->meta['section_layouts']['reunioes-regionais']);
+        $this->assertTrue(BaptismListGrouping::grouped($revision, 'reunioes-regionais'));
+
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->call('setLayout', 'reunioes-regionais', BaptismListGrouping::STANDARD);
+        $this->assertFalse(BaptismListGrouping::grouped($revision->fresh(), 'reunioes-regionais'));
+    }
+
+    public function test_layout_is_refused_to_viewer_other_regional_and_invalid_value(): void
+    {
+        [$regional, $user, $report] = $this->bulletin();
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        $viewer = User::factory()->create(['regional_id' => $regional->id]);
+        $viewer->givePermissionTo('visualizar_relatorios');
+        Livewire::actingAs($viewer)->test(BaptismListReportPage::class)
+            ->assertDontSee('Modelo no PDF e no Word')
+            ->call('setLayout', 'batismos', BaptismListGrouping::STANDARD)
+            ->assertForbidden();
+
+        $other = Regional::query()->create(['name' => 'Outra', 'slug' => 'outra-'.uniqid(), 'is_active' => true]);
+        $outsider = User::factory()->create(['regional_id' => $other->id]);
+        $outsider->givePermissionTo(['editar_evento', 'visualizar_relatorios']);
+        session(['nexus.active_regional_id' => $other->id]);
+        Livewire::actingAs($outsider)->test(BaptismListReportPage::class)
+            ->set('reportId', $report->id)
+            ->call('setLayout', 'batismos', BaptismListGrouping::STANDARD)
+            ->assertForbidden();
+
+        session(['nexus.active_regional_id' => $regional->id]);
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->call('setLayout', 'batismos', 'misturado')
+            ->assertHasErrors('layout')
+            ->call('setLayout', 'avisos', BaptismListGrouping::GROUPED)
+            ->assertHasErrors('layout');
+
+        $this->assertSame([], BaptismListGrouping::layouts($report->fresh()));
+    }
+
+    /**
+     * @return array{0: Regional, 1: User, 2: BaptismListReport}
+     */
+    private function bulletin(): array
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(CcbReferenceDataSeeder::class);
+
+        $regional = Regional::query()->create(['name' => 'Regional Teste', 'slug' => 'regional-teste-'.uniqid(), 'is_active' => true]);
+        $user = User::factory()->create(['regional_id' => $regional->id]);
+        $user->givePermissionTo(['editar_evento', 'visualizar_relatorios']);
+
+        $events = [
+            ['batismo', '2026-10-20 18:30:00', 'Batismo A'],
+            ['batismo', '2026-10-20 18:30:00', 'Batismo B'],
+            ['reuniao', '2026-10-30 19:30:00', 'Reunião Quadrimestral DEPAC'],
+            ['rma', '2026-10-28 19:30:00', 'RMA'],
+        ];
+        foreach ($events as [$type, $at, $title]) {
+            $typeId = EventType::query()->where('slug', $type)->value('id');
+            if (! $typeId) {
+                continue;
+            }
+            Event::query()->create([
+                'regional_id' => $regional->id,
+                'title' => $title,
+                'event_type_id' => $typeId,
+                'starts_at' => Carbon::parse($at),
+                'ends_at' => Carbon::parse($at)->addHours(2),
+                'status' => 'published',
+                'include_on_baptism_list' => true,
+                'description' => $type === 'reuniao' ? 'Comparecimento do ministério.' : null,
+                'created_by' => $user->id,
+            ]);
+        }
+
+        $report = app(BaptismListReportBuilder::class)->generateOrSync($regional->id, Carbon::parse('2026-10-15'), $user);
+
+        return [$regional, $user, $report->load(['items', 'regional'])];
+    }
+
+    private function classic(BaptismListReport $report): string
+    {
+        return view('reports.baptism-list.pdf', [
+            'report' => $report,
+            'sections' => BaptismListDocumentBlocks::orderedSections($report),
+        ])->render();
+    }
+}

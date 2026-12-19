@@ -16,9 +16,12 @@ use PhpOffice\PhpWord\Shared\Converter;
 use PhpOffice\PhpWord\SimpleType\TblWidth;
 use PhpOffice\PhpWord\Style\Language;
 use PhpOffice\PhpWord\Style\Table;
+use ZipArchive;
 
 class BaptismListDocxExporter
 {
+    private const COLUMN_BREAK_MARKER = '@@BL_COLUMN_BREAK@@';
+
     private int $columnWidth;
 
     public function __construct()
@@ -38,7 +41,43 @@ class BaptismListDocxExporter
         ob_start();
         $writer->save('php://output');
 
-        return (string) ob_get_clean();
+        return $this->withColumnBreaks((string) ob_get_clean());
+    }
+
+    /**
+     * O PhpWord não escreve quebra de coluna: o marcador vira w:br type="column" no XML final.
+     */
+    private function withColumnBreaks(string $binary): string
+    {
+        if (! str_contains($binary, 'word/document.xml')) {
+            return $binary;
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'bl-docx');
+        file_put_contents($path, $binary);
+        try {
+            $zip = new ZipArchive;
+            if ($zip->open($path) !== true) {
+                return $binary;
+            }
+            $xml = (string) $zip->getFromName('word/document.xml');
+            if (! str_contains($xml, self::COLUMN_BREAK_MARKER)) {
+                $zip->close();
+
+                return $binary;
+            }
+            $xml = (string) preg_replace(
+                '#<w:t(?:\s[^>]*)?>'.self::COLUMN_BREAK_MARKER.'</w:t>#',
+                '<w:br w:type="column"/>',
+                $xml
+            );
+            $zip->addFromString('word/document.xml', $xml);
+            $zip->close();
+
+            return (string) file_get_contents($path);
+        } finally {
+            @unlink($path);
+        }
     }
 
     /**
@@ -72,9 +111,11 @@ class BaptismListDocxExporter
         $this->addMasthead($body, $report);
 
         foreach (BaptismListDocumentBlocks::build($report, $sections) as $block) {
-            // O PhpWord não tem quebra de coluna; no Word só a nova página é aplicada.
-            if (($block['break_before'] ?? null) === BaptismListPageBreaks::PAGE) {
+            $breakBefore = $block['break_before'] ?? null;
+            if ($breakBefore === BaptismListPageBreaks::PAGE) {
                 $body->addPageBreak();
+            } elseif ($breakBefore === BaptismListPageBreaks::COLUMN) {
+                $body->addText(self::COLUMN_BREAK_MARKER, ['size' => 1], $this->paragraph());
             }
             $this->addBlock($body, $block);
         }
@@ -166,8 +207,14 @@ class BaptismListDocxExporter
     private function addBlock(Section $section, array $block): void
     {
         $type = $block['type'] ?? '';
-        if (in_array($type, ['group', 'list', 'narrative', 'intro_list'], true)) {
+        if (in_array($type, ['group', 'list', 'narrative', 'intro_list'], true) && ($block['banner'] ?? true)) {
             $this->addBanner($section, (string) ($block['title'] ?? ''));
+        } elseif ($type === 'narrative') {
+            $section->addText(
+                htmlspecialchars((string) ($block['title'] ?? ''), ENT_XML1 | ENT_QUOTES, 'UTF-8'),
+                $this->font(BaptismListDocumentLayout::BODY_PT, true, null, false, true),
+                $this->paragraph(['spaceBefore' => 100])
+            );
         }
 
         if ($type === 'list') {
@@ -189,10 +236,17 @@ class BaptismListDocxExporter
 
         if ($type === 'intro_list') {
             if (! empty($block['intro'])) {
-                $section->addText(
-                    (string) $block['intro'],
+                $box = $section->addTable([
+                    'layout' => Table::LAYOUT_FIXED,
+                    'width' => $this->columnWidth,
+                    'unit' => TblWidth::TWIP,
+                    'cellMargin' => 30,
+                ]);
+                $box->addRow(null, ['cantSplit' => true]);
+                $box->addCell($this->columnWidth, ['borderSize' => 4, 'borderColor' => '000000'])->addText(
+                    htmlspecialchars((string) $block['intro'], ENT_XML1 | ENT_QUOTES, 'UTF-8'),
                     $this->font(),
-                    $this->paragraph(['alignment' => 'both', 'spaceBefore' => 40, 'spaceAfter' => 40])
+                    $this->paragraph(['alignment' => 'both'])
                 );
             }
             $this->addDataTable($section, $block['rows'] ?? [], true);
@@ -283,9 +337,10 @@ class BaptismListDocxExporter
         foreach ($rows as $row) {
             $table->addRow(null, ['cantSplit' => true]);
             $alt = (bool) ($row['alt'] ?? false);
-            $this->addPlainCell($table, $widths[0], (string) ($row['date'] ?? ''), $alt, 'center');
-            $this->addPlainCell($table, $widths[1], (string) ($row['weekday'] ?? ''), $alt, 'center');
-            $this->addPlainCell($table, $widths[2], (string) ($row['time'] ?? ''), $alt, 'center');
+            $vMerge = ! empty($row['merged']) ? 'continue' : (($row['span'] ?? 1) > 1 ? 'restart' : null);
+            $this->addPlainCell($table, $widths[0], (string) ($row['date'] ?? ''), $alt, 'center', $vMerge);
+            $this->addPlainCell($table, $widths[1], (string) ($row['weekday'] ?? ''), $alt, 'center', $vMerge);
+            $this->addPlainCell($table, $widths[2], (string) ($row['time'] ?? ''), $alt, 'center', $vMerge);
             $this->addLocationCell($table, $widths[3], $row, $alt, ! $wide);
             if (! $wide) {
                 $this->addLibrasCell($table, $widths[4], ! empty($row['libras']), $alt);
@@ -319,9 +374,16 @@ class BaptismListDocxExporter
     /**
      * @param  \PhpOffice\PhpWord\Element\Table  $table
      */
-    private function addPlainCell($table, int $width, string $text, bool $alt, string $align): void
+    private function addPlainCell($table, int $width, string $text, bool $alt, string $align, ?string $vMerge = null): void
     {
-        $cell = $table->addCell($width, $this->cellStyle($alt));
+        $style = $this->cellStyle($alt);
+        if ($vMerge !== null) {
+            $style['vMerge'] = $vMerge;
+        }
+        $cell = $table->addCell($width, $style);
+        if ($vMerge === 'continue') {
+            return;
+        }
         $cell->addText($text, $this->font(), $this->paragraph(['alignment' => $align]));
     }
 

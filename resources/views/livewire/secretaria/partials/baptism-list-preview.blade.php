@@ -66,7 +66,7 @@
                 @error('closingNote')
                     <p id="closing-note-error" class="text-sm text-red-600">{{ $message }}</p>
                 @enderror
-                <p class="text-sm text-slate-600 dark:text-slate-300">{{ __('Vale só para esta lista e passa para as próximas revisões. Sai no PDF, no PDF Destaque e no Word. Deixe vazio para usar o texto padrão.') }}</p>
+                <p class="text-sm text-slate-600 dark:text-slate-300">{{ __('Vale só para esta lista e passa para as próximas revisões. Sai no PDF, no PDF Destaque e no Word. Deixe vazio para usar o texto padrão, que começa por «Nas demais datas» só quando há coleta especial na lista.') }}</p>
                 <div class="flex flex-wrap gap-2">
                     <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary-600 px-4 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">{{ __('Salvar texto') }}</button>
                     <button type="button" wire:click="cancelClosingNote" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Cancelar') }}</button>

@@ -7,7 +7,8 @@ use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Texto da coleta única no fim do boletim. Fica por lista; vazio volta ao texto padrão.
+ * Texto da coleta única no fim do boletim. Fica por lista; vazio volta ao texto padrão,
+ * que muda conforme haja ou não coleta especial visível.
  */
 class BaptismListClosingNote
 {
@@ -24,7 +25,7 @@ class BaptismListClosingNote
 
         $before = self::text($report);
         $meta = $report->meta ?? [];
-        if ($text === '' || $text === BaptismListDocumentBlocks::CLOSING_NOTE) {
+        if ($text === '' || $text === self::defaultText($report)) {
             unset($meta['closing_note']);
         } else {
             $meta['closing_note'] = $text;
@@ -49,7 +50,22 @@ class BaptismListClosingNote
     {
         $stored = $report?->meta['closing_note'] ?? null;
 
-        return is_string($stored) && trim($stored) !== '' ? trim($stored) : BaptismListDocumentBlocks::CLOSING_NOTE;
+        return is_string($stored) && trim($stored) !== '' ? trim($stored) : self::defaultText($report);
+    }
+
+    /**
+     * "Nas demais datas…" só faz sentido quando a lista mostra coleta especial.
+     */
+    public static function defaultText(?BaptismListReport $report): string
+    {
+        $hasSpecialCollection = $report !== null && $report->loadMissing('items')->items
+            ->where('section_key', 'coletas-especiais')
+            ->where('is_visible', true)
+            ->isNotEmpty();
+
+        return $hasSpecialCollection
+            ? BaptismListDocumentBlocks::CLOSING_NOTE
+            : BaptismListDocumentBlocks::CLOSING_NOTE_SINGLE_COLLECTION;
     }
 
     public static function isCustom(?BaptismListReport $report): bool

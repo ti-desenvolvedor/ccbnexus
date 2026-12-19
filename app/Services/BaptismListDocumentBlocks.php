@@ -9,7 +9,11 @@ use Illuminate\Support\Collection;
 
 class BaptismListDocumentBlocks
 {
+    /** Com coleta especial na lista. */
     public const CLOSING_NOTE = 'Nas demais datas permanece a coleta única para atendimento da Obra da Piedade, Viagens, Manutenção e Construções.';
+
+    /** Sem coleta especial na lista. */
+    public const CLOSING_NOTE_SINGLE_COLLECTION = 'Permanece a coleta única para atendimento da Obra da Piedade, Viagens, Manutenção e Construções.';
 
     /**
      * Secções visíveis na ordem do boletim (PDF e Word).
@@ -106,6 +110,8 @@ class BaptismListDocumentBlocks
         $order = array_keys(BaptismListReportBuilder::SECTION_ORDER);
         $regionalName = BaptismListReportBuilder::regionalDisplayName($report->regional?->name);
 
+        $groupedKeys = BaptismListGrouping::sections($report);
+        $regionalGrouped = in_array(BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY, $groupedKeys, true);
         $blocks = [];
         $showedRegionalGroup = false;
         $breaks = BaptismListPageBreaks::breaks($report);
@@ -148,7 +154,7 @@ class BaptismListDocumentBlocks
                 $firstMonth = self::monthFromPayload($items->first()->payload ?? []);
                 foreach ($byMonth as $monthLabel => $monthItems) {
                     $sectionTitle = 'Reuniões da Mocidade'.($monthLabel ? ' – '.ucfirst((string) $monthLabel) : '');
-                    $rows = self::tableRows($monthItems, $firstMonth, false);
+                    $rows = self::tableRows($monthItems, $firstMonth, false, in_array($key, $groupedKeys, true));
                     $blocks[] = [
                         'type' => 'list',
                         'section' => $key,
@@ -176,7 +182,9 @@ class BaptismListDocumentBlocks
                         $itemTitle = 'Reunião';
                     }
                     $parts = [];
-                    $html = '<h2 class="section">'.e($itemTitle).'</h2>';
+                    $html = $regionalGrouped
+                        ? '<p class="meeting-title">'.e($itemTitle).'</p>'
+                        : '<h2 class="section">'.e($itemTitle).'</h2>';
                     $text = trim((string) ($p['description'] ?? ''));
                     if ($text !== '') {
                         if (SimpleRichText::containsMarkup($text)) {
@@ -190,6 +198,7 @@ class BaptismListDocumentBlocks
                     $blocks[] = [
                         'type' => 'narrative',
                         'title' => $itemTitle,
+                        'banner' => ! $regionalGrouped,
                         'parts' => $parts,
                         'html' => self::unit($html),
                         'weight' => 4,
@@ -201,7 +210,7 @@ class BaptismListDocumentBlocks
 
             if (in_array($key, $listSections, true)) {
                 $firstMonth = self::monthFromPayload($items->first()->payload ?? []);
-                $rows = self::tableRows($items, $firstMonth, false);
+                $rows = self::tableRows($items, $firstMonth, false, in_array($key, $groupedKeys, true));
                 $note = ($key === 'ensaios' && $items->contains(fn ($i) => ! empty($i->payload['has_libras'])))
                     ? 'Com tradução simultânea em Libras (Língua Brasileira de Sinais)'
                     : null;
@@ -220,7 +229,9 @@ class BaptismListDocumentBlocks
                 ];
             } elseif (in_array($key, $narrativeSections, true)) {
                 $parts = [];
-                $html = '<h2 class="section">'.e($sectionTitle).'</h2>';
+                $html = $regionalGrouped
+                    ? '<p class="meeting-title">'.e($sectionTitle).'</p>'
+                    : '<h2 class="section">'.e($sectionTitle).'</h2>';
                 foreach ($items as $item) {
                     $p = $item->payload ?? [];
                     $text = trim((string) ($p['description'] ?? ''));
@@ -254,6 +265,7 @@ class BaptismListDocumentBlocks
                 $blocks[] = [
                     'type' => 'narrative',
                     'title' => $sectionTitle,
+                    'banner' => ! $regionalGrouped,
                     'parts' => $parts,
                     'html' => $html,
                     'weight' => 4,
@@ -263,7 +275,7 @@ class BaptismListDocumentBlocks
                     ?? BaptismListReportBuilder::DEFAULT_AUDIENCE_INTROS[$key]
                     ?? null;
                 $firstMonth = self::monthFromPayload($items->first()->payload ?? []);
-                $rows = self::tableRows($items, $firstMonth, true);
+                $rows = self::tableRows($items, $firstMonth, true, in_array($key, $groupedKeys, true));
                 $html = '<h2 class="section">'.e($sectionTitle).'</h2>';
                 if ($intro) {
                     $html .= '<p class="intro">'.e($intro).'</p>';
@@ -356,42 +368,59 @@ class BaptismListDocumentBlocks
      * @param  iterable<int, BaptismListReportItem>  $items
      * @return list<array<string, mixed>>
      */
-    private static function tableRows(iterable $items, ?int $firstMonth, bool $wide): array
+    private static function tableRows(iterable $items, ?int $firstMonth, bool $wide, bool $grouped = false): array
     {
         $rows = [];
         foreach ($items as $item) {
             $p = $item->payload ?? [];
             $month = self::monthFromPayload($p);
-            $alt = (bool) ($firstMonth && $month && $month !== $firstMonth);
-            $location = (string) ($p['location_label'] ?? $p['title'] ?? '');
-            $date = (string) ($p['date'] ?? '');
-            $weekday = (string) ($p['weekday'] ?? '');
-            $time = (string) ($p['time'] ?? '');
-            $attendant = (string) ($p['attendant'] ?? '');
-            $libras = ! empty($p['has_libras']);
-            $altAttr = $alt ? ' class="alt"' : '';
-            $locClass = $wide ? 'loc-wide' : 'loc';
-            $html = '<tr'.$altAttr.'>'
-                .'<td class="date">'.e($date).'</td>'
-                .'<td class="day">'.e($weekday).'</td>'
-                .'<td class="time">'.e($time).'</td>'
-                .'<td class="'.$locClass.'">'.BaptismListReportBuilder::pdfLocationHtml($location).'</td>';
-            if (! $wide) {
-                $html .= '<td class="lib">'.($libras ? self::librasMarkerHtml() : '').'</td>'
-                    .'<td class="att">'.e($attendant).'</td>';
-            }
-            $html .= '</tr>';
             $rows[] = [
-                'date' => $date,
-                'weekday' => $weekday,
-                'time' => $time,
-                'location' => $location,
-                'attendant' => $attendant,
-                'libras' => $libras,
-                'alt' => $alt,
+                'date' => (string) ($p['date'] ?? ''),
+                'weekday' => (string) ($p['weekday'] ?? ''),
+                'time' => (string) ($p['time'] ?? ''),
+                'location' => (string) ($p['location_label'] ?? $p['title'] ?? ''),
+                'attendant' => (string) ($p['attendant'] ?? ''),
+                'libras' => ! empty($p['has_libras']),
+                'alt' => (bool) ($firstMonth && $month && $month !== $firstMonth),
                 'wide' => $wide,
-                'html' => $html,
+                'span' => 1,
+                'merged' => false,
             ];
+        }
+
+        // Modelo agrupado: a mesma data, dia e horário ficam numa célula só (rowspan / vMerge no Word).
+        if ($grouped) {
+            $lead = null;
+            foreach ($rows as $index => $row) {
+                $same = $lead !== null
+                    && $row['date'] !== ''
+                    && [$row['date'], $row['weekday'], $row['time']] === [$rows[$lead]['date'], $rows[$lead]['weekday'], $rows[$lead]['time']];
+                if ($same) {
+                    $rows[$index]['merged'] = true;
+                    $rows[$index]['alt'] = $rows[$lead]['alt'];
+                    $rows[$lead]['span']++;
+                } else {
+                    $lead = $index;
+                }
+            }
+        }
+
+        $locClass = $wide ? 'loc-wide' : 'loc';
+        foreach ($rows as $index => $row) {
+            $classes = trim(($row['alt'] ? 'alt' : '').($row['merged'] ? ' cont' : ''));
+            $html = '<tr'.($classes !== '' ? ' class="'.$classes.'"' : '').'>';
+            if (! $row['merged']) {
+                $span = $row['span'] > 1 ? ' rowspan="'.$row['span'].'"' : '';
+                $html .= '<td class="date"'.$span.'>'.e($row['date']).'</td>'
+                    .'<td class="day"'.$span.'>'.e($row['weekday']).'</td>'
+                    .'<td class="time"'.$span.'>'.e($row['time']).'</td>';
+            }
+            $html .= '<td class="'.$locClass.'">'.BaptismListReportBuilder::pdfLocationHtml($row['location']).'</td>';
+            if (! $wide) {
+                $html .= '<td class="lib">'.($row['libras'] ? self::librasMarkerHtml() : '').'</td>'
+                    .'<td class="att">'.e($row['attendant']).'</td>';
+            }
+            $rows[$index]['html'] = $html.'</tr>';
         }
 
         return $rows;

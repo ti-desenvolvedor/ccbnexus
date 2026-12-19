@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\BaptismListApprovalRequester;
 use App\Services\BaptismListClosingNote;
 use App\Services\BaptismListDocumentBlocks;
+use App\Services\BaptismListGrouping;
 use App\Services\BaptismListPageBreaks;
 use App\Services\BaptismListReportBuilder;
 use App\Services\BaptismListReportConfirmation;
@@ -356,6 +357,14 @@ class BaptismListReportPage extends Component
         }
     }
 
+    public function setLayout(string $sectionKey, string $mode, BaptismListGrouping $grouping): void
+    {
+        $report = $this->maintainableReport();
+        if ($report) {
+            $grouping->set($report, $sectionKey, $mode, auth()->user());
+        }
+    }
+
     public function editClosingNote(): void
     {
         $report = $this->maintainableReport();
@@ -533,6 +542,8 @@ class BaptismListReportPage extends Component
             'pageBreaks' => BaptismListPageBreaks::breaks($report),
             'closingNoteText' => BaptismListClosingNote::text($report),
             'closingNoteCustom' => BaptismListClosingNote::isCustom($report),
+            'groupedSections' => BaptismListGrouping::sections($report),
+            'groupableSections' => BaptismListGrouping::sectionKeys(),
             'canMaintain' => auth()->user()?->canMaintainSecretaria() ?? false,
         ]);
     }

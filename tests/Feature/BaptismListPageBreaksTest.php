@@ -10,6 +10,7 @@ use App\Models\EventType;
 use App\Models\Regional;
 use App\Models\User;
 use App\Services\BaptismListDocumentBlocks;
+use App\Services\BaptismListDocxExporter;
 use App\Services\BaptismListReportBuilder;
 use Carbon\Carbon;
 use Database\Seeders\CcbReferenceDataSeeder;
@@ -38,7 +39,7 @@ class BaptismListPageBreaksTest extends TestCase
 
         Livewire::actingAs($user)->test(BaptismListReportPage::class)
             ->call('setPageBreak', 'ensaios', 'column')
-            ->assertSee('No Word a nova coluna não se aplica');
+            ->assertSee('passa para a página seguinte');
 
         $pages = $this->pages($this->latest($regional));
         $this->assertCount(1, $pages);
@@ -83,6 +84,60 @@ class BaptismListPageBreaksTest extends TestCase
             ->assertHasErrors('page_break');
 
         $this->assertArrayNotHasKey('page_breaks', $report->fresh()->meta ?? []);
+    }
+
+    public function test_column_break_on_regional_meetings_moves_group_heading_to_next_column(): void
+    {
+        [$regional, $user, $report] = $this->bulletin();
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        BaptismListReportItem::query()->create([
+            'baptism_list_report_id' => $report->id,
+            'section_key' => 'reunioes',
+            'sort_order' => 450,
+            'is_visible' => true,
+            'source_type' => 'event',
+            'payload' => [
+                'title' => 'Reunião Regional Anual de Ensinamentos para Porteiros',
+                'description' => 'No dia 23/01, sábado, às 09:00 horas, haverá essa reunião na casa de oração central.',
+            ],
+        ]);
+
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->call('setPageBreak', BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY, 'column');
+
+        $report = $this->latest($regional);
+        $pages = $this->pages($report);
+        $this->assertCount(1, $pages);
+        $this->assertStringContainsString('Ensaios Regionais', $pages[0]['left']);
+        $this->assertStringNotContainsString('Reuniões Regionais', $pages[0]['left']);
+        $this->assertStringContainsString('Reuniões Regionais', $pages[0]['right']);
+        $this->assertStringContainsString('Porteiros', $pages[0]['right']);
+
+        // O PDF oficial é convertido do Word: a quebra tem de existir no .docx.
+        $xml = $this->docxXml($report);
+        $this->assertSame(1, substr_count($xml, '<w:br w:type="column"/>'));
+        $this->assertStringNotContainsString('@@BL_COLUMN_BREAK@@', $xml);
+        $breakAt = strpos($xml, '<w:br w:type="column"/>');
+        $this->assertLessThan(strpos($xml, 'Reuniões Regionais'), $breakAt);
+        $this->assertGreaterThan(strpos($xml, 'Ensaios Regionais'), $breakAt);
+
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->call('setPageBreak', BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY, 'auto');
+        $this->assertStringNotContainsString('w:type="column"', $this->docxXml($this->latest($regional)));
+    }
+
+    private function docxXml(BaptismListReport $report): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'docx');
+        file_put_contents($path, app(BaptismListDocxExporter::class)->binary($report, BaptismListDocumentBlocks::orderedSections($report)));
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $xml = (string) $zip->getFromName('word/document.xml');
+        $zip->close();
+        @unlink($path);
+
+        return $xml;
     }
 
     public function test_notice_never_splits_between_columns(): void

@@ -325,6 +325,8 @@ class BaptismListReportBuilder
                         'page_breaks' => BaptismListPageBreaks::breaks($existing),
                     ] + (BaptismListClosingNote::isCustom($existing)
                         ? ['closing_note' => BaptismListClosingNote::text($existing)]
+                        : []) + (BaptismListGrouping::layouts($existing) !== []
+                        ? ['section_layouts' => BaptismListGrouping::layouts($existing)]
                         : []),
                 ]);
             } elseif ($existing) {

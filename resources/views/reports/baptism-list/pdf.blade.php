@@ -171,6 +171,19 @@
             text-align: justify;
             background: transparent;
         }
+        .intro {
+            border-left: 0.4pt solid #000;
+            border-right: 0.4pt solid #000;
+            padding: 0.5pt 2px;
+            margin: 0;
+        }
+        .meeting-title {
+            font-size: {{ $bodyPt }}pt;
+            font-weight: bold;
+            text-decoration: underline;
+            margin: 5px 0 0;
+            page-break-after: avoid;
+        }
         .note-title {
             font-size: {{ $bodyPt }}pt;
             font-weight: bold;
@@ -427,6 +440,14 @@
             }
             preg_match_all('/<tr\b.*?<\/tr>/s', $match[2], $rowMatch);
             foreach ($rowMatch[0] as $row) {
+                // Linha de data mesclada (modelo agrupado) segue com a anterior: o rowspan não pode partir.
+                $last = $atoms === [] ? null : array_key_last($atoms);
+                if ($last !== null && ($atoms[$last]['kind'] ?? '') === 'row' && preg_match('/^<tr class="[^"]*\bcont\b/', $row)) {
+                    $atoms[$last]['html'] .= $row;
+                    $atoms[$last]['h'] += (max(1, $rowLines($row)) * $linePt) + $rowChrome;
+
+                    continue;
+                }
                 $atoms[] = [
                     'kind' => 'row',
                     'html' => $row,
