@@ -10,14 +10,18 @@ use App\Livewire\Secretaria\RegionalNoticeManager;
 use App\Livewire\Secretaria\ScheduleChangeManager;
 use App\Livewire\Secretaria\SpecialCollectionManager;
 use App\Models\AccessRequest;
+use App\Models\BaptismListReport;
+use App\Models\BaptismListShareLink;
 use App\Models\Event;
 use App\Models\ImportBatch;
 use App\Models\Regional;
 use App\Models\RegionalScheduleChange;
 use App\Models\RegionalSpecialCollection;
 use App\Models\User;
+use App\Services\BaptismListShareLinks;
 use App\Services\Imports\ImportBatchService;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -194,6 +198,32 @@ class ScopeLeakReviewTest extends TestCase
             $other->id,
             null,
         );
+    }
+
+    public function test_editor_cannot_create_share_link_for_another_regional_list(): void
+    {
+        $mine = $this->regional('A');
+        $other = $this->regional('B');
+        $editor = $this->user($mine, ['editar_evento', 'visualizar_relatorios']);
+        $foreign = BaptismListReport::query()->create([
+            'regional_id' => $other->id,
+            'issue_date' => '2026-10-15',
+            'period_start' => '2026-10-15',
+            'period_end' => '2026-11-15',
+            'revision' => 1,
+            'status' => BaptismListReport::STATUS_DRAFT,
+        ]);
+
+        $this->assertFalse($editor->can('share', $foreign));
+
+        foreach ([$mine->id, $other->id] as $activeRegionalId) {
+            try {
+                app(BaptismListShareLinks::class)->create($foreign, $editor, BaptismListShareLink::KIND_PREVIEW, $activeRegionalId);
+                $this->fail('Link público criado para lista de outra regional.');
+            } catch (AuthorizationException) {
+                $this->assertDatabaseCount('baptism_list_share_links', 0);
+            }
+        }
     }
 
     /**

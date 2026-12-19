@@ -299,7 +299,7 @@
 
                 <footer class="mx-auto w-full max-w-full px-4 pb-10 pt-6 text-center text-xs text-slate-600 dark:text-slate-300 sm:px-6 lg:px-8">
                     @php($inicio = 2026)
-                    <p>© {{ now()->year > $inicio ? $inicio.'–'.now()->year : $inicio }} CCBNexus <span aria-hidden="true">|</span> Todos os direitos reservados. Desenvolvido por Thomas Gonçalves</p>
+                    <p>© {{ now()->year > $inicio ? $inicio.'–'.now()->year : $inicio }} CCBNexus <span aria-hidden="true">|</span> Todos os direitos reservados. Desenvolvido por <a href="https://tinexus.com.br" target="_blank" rel="noopener" class="rounded font-semibold text-slate-800 underline underline-offset-2 hover:text-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-100 dark:hover:text-primary-300">Thomas Gonçalves</a></p>
                 </footer>
             </div>
         </div>

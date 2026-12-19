@@ -192,6 +192,28 @@
             <rect x="4" y="5" width="16" height="15" rx="2" stroke-width="2" />
             <path stroke-width="2" stroke-linecap="round" d="M8 3.5v4M16 3.5v4M4 10h16M8 14.5h8" />
             @break
+        @case('share')
+            <circle cx="18" cy="5.5" r="2.5" stroke-width="2" />
+            <circle cx="6" cy="12" r="2.5" stroke-width="2" />
+            <circle cx="18" cy="18.5" r="2.5" stroke-width="2" />
+            <path stroke-width="2" stroke-linecap="round" d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1" />
+            @break
+        @case('copy')
+            <rect x="9" y="9" width="11" height="11" rx="2" stroke-width="2" />
+            <path stroke-width="2" stroke-linecap="round" d="M5 15V6a2 2 0 0 1 2-2h8" />
+            @break
+        @case('external')
+            <path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-9 9" />
+            <path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" />
+            @break
+        @case('lock')
+            <rect x="5" y="10.5" width="14" height="9.5" rx="2" stroke-width="2" />
+            <path stroke-width="2" stroke-linecap="round" d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+            @break
+        @case('seal')
+            <circle cx="12" cy="12" r="8" stroke-width="2" />
+            <path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8.5 12.5l2.2 2.2 4.8-5" />
+            @break
         @default
             <circle cx="12" cy="12" r="8" stroke-width="2" />
             <path stroke-width="2" stroke-linecap="round" d="M12 11v5" />

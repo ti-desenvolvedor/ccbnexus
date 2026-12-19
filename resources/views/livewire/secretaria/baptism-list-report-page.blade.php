@@ -114,6 +114,9 @@
                                 <x-nexus.glyph name="file-word" class="h-4 w-4 text-primary-600 dark:text-primary-400" />
                                 {{ __('Baixar Word') }}
                             </a>
+                            @if ($canShare)
+                                @include('livewire.secretaria.partials.baptism-list-share')
+                            @endif
                         @endif
                     </div>
                 </div>

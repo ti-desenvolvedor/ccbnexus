@@ -11,8 +11,9 @@
     $useNarrow = is_file($narrowDir.'/'.$narrowFaces[0][2]) && is_file($narrowDir.'/'.$narrowFaces[1][2]);
     // Pré-visualização na tela: o navegador carrega a fonte por URL e cada página vira uma folha A4.
     $preview = (bool) ($preview ?? false);
+    $fontUrl = $fontUrl ?? null;
     $fontSrc = static fn (string $file): string => $preview
-        ? route('secretaria.baptism-list.font', $file)
+        ? ($fontUrl ? $fontUrl($file) : route('secretaria.baptism-list.font', $file))
         : str_replace('\\', '/', $narrowDir.'/'.$file);
 
     // Mesmas medidas do Word (BaptismListDocumentLayout).

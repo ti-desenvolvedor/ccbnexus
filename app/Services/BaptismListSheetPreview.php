@@ -16,12 +16,16 @@ class BaptismListSheetPreview
         'LiberationSansNarrow-BoldItalic.ttf',
     ];
 
-    public static function html(BaptismListReport $report): string
+    /**
+     * @param  (\Closure(string): string)|null  $fontUrl  URL de cada ficheiro de fonte; por omissão a rota autenticada.
+     */
+    public static function html(BaptismListReport $report, ?\Closure $fontUrl = null): string
     {
         $html = view('reports.baptism-list.pdf', [
             'report' => $report,
             'sections' => BaptismListDocumentBlocks::orderedSections($report),
             'preview' => true,
+            'fontUrl' => $fontUrl,
         ])->render();
 
         // O ícone em base64 se repetiria em cada linha com Libras a cada clique.

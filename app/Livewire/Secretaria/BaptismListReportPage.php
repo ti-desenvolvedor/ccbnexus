@@ -9,6 +9,7 @@ use App\Models\RegionalNotice;
 use App\Models\RegionalScheduleChange;
 use App\Models\RegionalSpecialCollection;
 use App\Models\User;
+use App\Policies\BaptismListReportPolicy;
 use App\Services\BaptismListAddedSections;
 use App\Services\BaptismListApprovalRequester;
 use App\Services\BaptismListClosingNote;
@@ -23,6 +24,7 @@ use App\Services\BaptismListSectionModels;
 use App\Services\BaptismListSectionOrder;
 use App\Services\BaptismListSections;
 use App\Services\BaptismListSectionVisibility;
+use App\Services\BaptismListShareLinks;
 use App\Services\BaptismListSheetPreview;
 use App\Services\OrganizationalContextService;
 use Carbon\Carbon;
@@ -160,6 +162,40 @@ class BaptismListReportPage extends Component
             return;
         }
         $this->dispatch('nexus-toast', message: trans_choice('{1} Pedido enviado para 1 pessoa.|[2,*] Pedido enviado para :count pessoas.', $result['sent'], ['count' => $result['sent']]), tone: 'success');
+    }
+
+    public function createShareLink(string $kind, BaptismListShareLinks $links, OrganizationalContextService $context): void
+    {
+        $report = $this->currentReport();
+        abort_unless($report, 404);
+        $this->authorize('share', $report);
+        $this->resetValidation('shareLink');
+
+        $links->create($report, auth()->user(), $kind, $context->activeRegionalId());
+        $this->dispatch('nexus-toast', message: __('Link criado. Copie e envie para quem vai revisar.'), tone: 'success');
+    }
+
+    public function renewShareLink(int $linkId, BaptismListShareLinks $links, OrganizationalContextService $context): void
+    {
+        $report = $this->currentReport();
+        abort_unless($report, 404);
+        $this->authorize('share', $report);
+
+        $link = $links->renew($report, $linkId, auth()->user(), $context->activeRegionalId());
+        $this->dispatch('nexus-toast', message: __('Link renovado até :at.', [
+            'at' => $link->expires_at->timezone(BaptismListDocumentBlocks::DISPLAY_TIMEZONE)->format('d/m/Y H:i'),
+        ]), tone: 'success');
+    }
+
+    public function revokeShareLink(int $linkId, BaptismListShareLinks $links, OrganizationalContextService $context): void
+    {
+        $report = $this->currentReport();
+        abort_unless($report, 404);
+        $this->authorize('share', $report);
+
+        $links->revoke($report, $linkId, auth()->user(), $context->activeRegionalId());
+        $this->dispatch('baptism-share-revoked');
+        $this->dispatch('nexus-toast', message: __('Link revogado. Quem tiver o endereço já não consegue abrir.'), tone: 'success');
     }
 
     private static function maskEmail(string $email): string
@@ -699,7 +735,7 @@ class BaptismListReportPage extends Component
                 ->max('revision')
             : null;
         $canDeleteLists = $regionalId
-            && (auth()->user()?->isSuperAdmin() || auth()->user()?->can(\App\Policies\BaptismListReportPolicy::PERMISSION_DELETE));
+            && (auth()->user()?->isSuperAdmin() || auth()->user()?->can(BaptismListReportPolicy::PERMISSION_DELETE));
         $deletedRevisions = $canDeleteLists
             ? BaptismListReport::onlyTrashed()
                 ->where('regional_id', $regionalId)
@@ -766,6 +802,15 @@ class BaptismListReportPage extends Component
             ? $this->staleBulletinSourceCount($report, (int) $regionalId)
             : 0;
 
+        $canShare = $report
+            && $regionalId
+            && (int) $report->regional_id === (int) $regionalId
+            && auth()->user()->can('share', $report);
+        $shareLinks = $canShare ? app(BaptismListShareLinks::class)->activeFor($report) : collect();
+        $approvedRevision = $canShare
+            ? BaptismListShareLinks::approvedRevision((int) $report->regional_id, $report->issue_date->toDateString())
+            : null;
+
         return view('livewire.secretaria.baptism-list-report-page', [
             'report' => $report,
             'revisions' => $revisions,
@@ -790,6 +835,9 @@ class BaptismListReportPage extends Component
             'displayBlocks' => $report ? $this->buildDisplayBlocks($grouped, $report) : [],
             'periodHint' => $periodHint,
             'staleBulletinCount' => $staleBulletinCount,
+            'canShare' => (bool) $canShare,
+            'shareLinks' => $shareLinks,
+            'approvedRevision' => $approvedRevision,
             'regional' => $context->activeRegionalId()
                 ? Regional::query()->find($context->activeRegionalId())
                 : null,

@@ -4,6 +4,7 @@ use App\Http\Controllers\AgendaMonthPdfController;
 use App\Http\Controllers\Auth\LoginCaptchaController;
 use App\Http\Controllers\BaptismListDocxController;
 use App\Http\Controllers\BaptismListPdfController;
+use App\Http\Controllers\BaptismListSharedController;
 use App\Http\Controllers\DeployProgressDetailController;
 use App\Http\Controllers\EventImportTemplateController;
 use App\Http\Controllers\EventReportExportController;
@@ -24,6 +25,7 @@ use App\Models\Regional;
 use App\Models\RoomReservation;
 use App\Models\SystemMessage;
 use App\Models\User;
+use App\Services\BaptismListSheetPreview;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -76,6 +78,18 @@ Route::get('/accesso/solicitar/captcha', LoginCaptchaController::class)
     ->name('access.request.captcha');
 Route::redirect('/acesso/solicitar', '/accesso/solicitar');
 Route::view('/termos', 'pages.public.terms')->name('terms');
+
+Route::middleware('throttle:60,1')->prefix('lista/revisao/{token}')->group(function () {
+    Route::get('/', [BaptismListSharedController::class, 'show'])->name('baptism-list.shared');
+    Route::get('/fonte/{file}', [BaptismListSharedController::class, 'font'])
+        ->whereIn('file', BaptismListSheetPreview::FONT_FILES)
+        ->name('baptism-list.shared.font');
+    Route::middleware('auth')->group(function () {
+        Route::get('/entrar', [BaptismListSharedController::class, 'login'])->name('baptism-list.shared.login');
+        Route::post('/conferir', [BaptismListSharedController::class, 'check'])->name('baptism-list.shared.check');
+        Route::post('/aprovar', [BaptismListSharedController::class, 'approve'])->name('baptism-list.shared.approve');
+    });
+});
 
 Route::middleware(['auth', 'verified', 'nexus.context'])->prefix('agenda')->group(function () {
     Route::view('/events', 'pages.agenda.events-index')->name('agenda.events.index');
@@ -147,7 +161,7 @@ Route::middleware(['auth', 'verified', 'can:visualizar_relatorios'])->group(func
     Route::get('/secretaria/lista-batismos/fonte/{file}', fn (string $file) => response()->file(
         resource_path('fonts/liberation-sans-narrow/'.$file),
         ['Content-Type' => 'font/ttf', 'Cache-Control' => 'private, max-age=31536000, immutable'],
-    ))->whereIn('file', \App\Services\BaptismListSheetPreview::FONT_FILES)->name('secretaria.baptism-list.font');
+    ))->whereIn('file', BaptismListSheetPreview::FONT_FILES)->name('secretaria.baptism-list.font');
 });
 
 Route::middleware(['auth', 'verified'])->prefix('secretaria')->name('secretaria.')->group(function () {

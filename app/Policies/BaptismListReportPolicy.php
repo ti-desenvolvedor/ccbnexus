@@ -54,6 +54,18 @@ class BaptismListReportPolicy
         return $this->approve($user, $report);
     }
 
+    /**
+     * Gerar, renovar ou revogar o link público de revisão.
+     */
+    public function share(User $user, BaptismListReport $report): bool
+    {
+        if ($report->trashed() || ! $user->canMaintainSecretaria()) {
+            return false;
+        }
+
+        return $this->view($user, $report);
+    }
+
     public const PERMISSION_DELETE = 'excluir_lista_batismos';
 
     public function delete(User $user, BaptismListReport $report): bool
