@@ -53,12 +53,24 @@ final class FtpDeployLayout
 
     public static function markerPath(): string
     {
-        return base_path('.ftp-last-deploy');
+        return self::statePath('.ftp-last-deploy');
     }
 
     public static function manifestPath(): string
     {
-        return base_path('.ftp-deploy-manifest.json');
+        return self::statePath('.ftp-deploy-manifest.json');
+    }
+
+    public static function includesUploads(): bool
+    {
+        return (bool) config('deploy.include_uploads', false);
+    }
+
+    private static function statePath(string $file): string
+    {
+        $dir = (string) config('deploy.state_path', '');
+
+        return $dir === '' ? base_path($file) : rtrim($dir, '\\/').DIRECTORY_SEPARATOR.$file;
     }
 
     /**
@@ -88,6 +100,9 @@ final class FtpDeployLayout
         }
 
         if (str_starts_with($relative, 'storage/app/public/')) {
+            if (! self::includesUploads()) {
+                return null;
+            }
             $under = substr($relative, strlen('storage/app/public/'));
 
             return 'public_html/storage/'.$under;
@@ -131,7 +146,7 @@ final class FtpDeployLayout
         return [
             ...self::APP_DIRECTORIES,
             'public',
-            'storage/app/public',
+            ...(self::includesUploads() ? ['storage/app/public'] : []),
             ...self::APP_FILES,
         ];
     }

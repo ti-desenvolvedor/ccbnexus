@@ -71,6 +71,63 @@ class SystemMessagingTest extends TestCase
         $this->assertSame(0, $service->unreadCountFor($user));
     }
 
+    public function test_inbox_shows_type_severity_and_color_and_filters_by_type(): void
+    {
+        $user = User::factory()->create(['regional_id' => $this->regional->id]);
+        $other = User::factory()->create(['regional_id' => $this->regional->id]);
+        $service = app(SystemMessageService::class);
+
+        $service->publish([
+            'kind' => SystemMessage::KIND_ALERT,
+            'subject' => 'Alerta de segurança: Super-administrador concedido',
+            'body' => 'Para: Fulano',
+            'meta' => ['type' => 'super_admin_granted'],
+        ], [$user->id]);
+        $service->publish([
+            'kind' => SystemMessage::KIND_ALERT,
+            'subject' => 'Alerta de segurança: Login bloqueado',
+            'body' => 'IP 198.51.100.7',
+            'meta' => ['type' => 'login_lockout'],
+        ], [$user->id]);
+        $service->publish([
+            'kind' => SystemMessage::KIND_NOTICE,
+            'subject' => 'Aviso da secretaria',
+            'body' => 'Corpo',
+            'regional_id' => $this->regional->id,
+        ], [$user->id]);
+        $service->publish([
+            'kind' => SystemMessage::KIND_ALERT,
+            'subject' => 'Alerta de outro',
+            'body' => 'Não deve ver',
+            'meta' => ['type' => 'super_admin_granted'],
+        ], [$other->id]);
+
+        $this->actingAs($user);
+        Livewire::test(InboxPage::class)
+            ->assertSee('Alerta · Super-administrador')
+            ->assertSee('Gravidade: Crítico')
+            ->assertSee('Alerta · Login bloqueado')
+            ->assertSee('Gravidade: Atenção')
+            ->assertSeeHtml('data-tone="danger"')
+            ->assertSeeHtml('data-tone="warning"')
+            ->assertSeeHtml('data-tone="info"')
+            ->assertSeeHtml('border-l-rose-500')
+            ->assertDontSee('Alerta de outro')
+            ->set('kind', SystemMessage::KIND_NOTICE)
+            ->assertSee('Aviso da secretaria')
+            ->assertDontSee('Login bloqueado')
+            ->set('kind', SystemMessage::KIND_ALERT)
+            ->assertSee('Login bloqueado')
+            ->assertDontSee('Aviso da secretaria')
+            ->assertDontSee('Alerta de outro')
+            ->set('kind', 'qualquer')
+            ->assertSee('Aviso da secretaria')
+            ->assertSee('Login bloqueado');
+
+        $unknown = new SystemMessage(['kind' => SystemMessage::KIND_ALERT, 'meta' => ['type' => 'novo_evento']]);
+        $this->assertSame(['kind' => 'Alerta', 'type' => null, 'severity' => null, 'tone' => 'warning'], $unknown->presentation());
+    }
+
     public function test_operator_cannot_see_other_regional_messages(): void
     {
         $otherRegional = Regional::query()->create([

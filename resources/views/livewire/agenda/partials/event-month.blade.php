@@ -22,7 +22,7 @@
                         @foreach ($week as $day)
                             <td class="h-24 overflow-hidden border-t border-slate-100 px-1 py-1 align-top dark:border-slate-800 {{ $day['inMonth'] ? '' : 'bg-slate-50 text-slate-600 dark:bg-slate-900/40 dark:text-slate-300' }} {{ $day['isToday'] ? 'ring-2 ring-inset ring-primary-500' : '' }}">
                                 <div class="flex items-center justify-between gap-1">
-                                    <span class="font-semibold">{{ $day['day'] }}</span>
+                                    <span @class(['font-semibold', 'text-slate-400 dark:text-slate-500' => ! empty($day['isPast'])])>{{ $day['day'] }}</span>
                                     @if ($canCreate && $day['inMonth'])
                                         <button
                                             type="button"
@@ -39,12 +39,17 @@
                                 @foreach ($day['events'] as $event)
                                     @php
                                         $pending = ($event['status'] ?? null) === 'Pendente';
-                                        $chip = 'mt-1 block w-full truncate text-left '.($pending ? 'font-semibold text-amber-800 dark:text-amber-200' : 'text-primary-700 dark:text-primary-300');
+                                        $past = ! empty($event['past']);
+                                        $chip = 'mt-1 block w-full truncate text-left '.match (true) {
+                                            $past => 'text-slate-400 dark:text-slate-500',
+                                            $pending => 'font-semibold text-amber-800 dark:text-amber-200',
+                                            default => 'text-primary-700 dark:text-primary-300',
+                                        };
                                     @endphp
                                     @if (! empty($canUpdate[$event['editId']]))
-                                        <button type="button" wire:click="openQuickEdit({{ (int) $event['eventId'] }})" class="{{ $chip }} hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">{{ $event['time'] }} {{ $event['title'] }}@if ($pending) · Pendente @endif @if (! empty($event['rescheduled'])) · Remarcada @endif</button>
+                                        <button type="button" wire:click="openQuickEdit({{ (int) $event['eventId'] }})" class="{{ $chip }} hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" @if ($past) title="Já passou" @endif>{{ $event['time'] }} {{ $event['title'] }}@if ($pending) · Pendente @endif @if (! empty($event['rescheduled'])) · Remarcada @endif @if ($past)<span class="sr-only"> · Já passou</span>@endif</button>
                                     @else
-                                        <div class="{{ $chip }}">{{ $event['time'] }} {{ $event['title'] }}@if ($pending) · Pendente @endif @if (! empty($event['rescheduled'])) · Remarcada @endif</div>
+                                        <div class="{{ $chip }}" @if ($past) title="Já passou" @endif>{{ $event['time'] }} {{ $event['title'] }}@if ($pending) · Pendente @endif @if (! empty($event['rescheduled'])) · Remarcada @endif @if ($past)<span class="sr-only"> · Já passou</span>@endif</div>
                                     @endif
                                 @endforeach
                                 @if ($day['more'] > 0)

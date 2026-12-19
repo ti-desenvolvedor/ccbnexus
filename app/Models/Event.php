@@ -205,6 +205,26 @@ class Event extends Model
             && ! $this->recurrence_original_starts_at->equalTo($this->starts_at);
     }
 
+    /** Já terminou (fim, ou início quando não há fim). */
+    public function hasEnded(?CarbonInterface $now = null): bool
+    {
+        $end = $this->ends_at ?? $this->starts_at;
+
+        return $end !== null && $end->lte($now ?? now());
+    }
+
+    /** Série sem datas futuras: recorrência fechada antes de hoje, ou evento único já terminado. */
+    public function seriesHasEnded(?CarbonInterface $now = null): bool
+    {
+        $now ??= now();
+        if (in_array($this->recurrence_frequency, ['weekly', 'monthly_nth', 'yearly'], true)) {
+            return $this->recurrence_until !== null
+                && $this->recurrence_until->toDateString() < $now->toDateString();
+        }
+
+        return $this->hasEnded($now);
+    }
+
     /** Horário que a regra da série previa para esta ocorrência. */
     public function seriesSlotStartsAt(): ?CarbonInterface
     {

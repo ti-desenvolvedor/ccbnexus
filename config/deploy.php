@@ -58,4 +58,21 @@ return [
     'ssh_path' => env('DEPLOY_SSH_PATH', 'domains/ccb.tinexus.com.br'),
     'php_cli' => env('DEPLOY_PHP_CLI', '/opt/alt/php85/usr/bin/php'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Registro do último envio
+    |--------------------------------------------------------------------------
+    |
+    | Pasta de .ftp-last-deploy e .ftp-deploy-manifest.json (vazio = raiz do projeto).
+    | Os testes apontam para uma pasta temporária: a suíte roda dentro do deploy.
+    |
+    */
+    'state_path' => env('DEPLOY_STATE_PATH'),
+
+    /*
+    | Uploads locais (storage/app/public) só vão para o servidor se ativado:
+    | os do servidor são dos usuários e não devem ser sobrescritos por cópias locais.
+    */
+    'include_uploads' => (bool) env('DEPLOY_INCLUDE_UPLOADS', false),
+
 ];

@@ -39,6 +39,8 @@ class MaintenancePageTest extends TestCase
         $this->assertStringContainsString('Executando agora', $html);
         $this->assertStringContainsString('Enviados', $html);
         $this->assertStringContainsString('Faltam', $html);
+        $this->assertStringContainsString('Testes', $html);
+        $this->assertStringContainsString('progresso-detalhado', $html);
         $this->assertStringContainsString('Preparando', $html);
         $this->assertStringContainsString('Enviando arquivos', $html);
         $this->assertStringContainsString('Finalizando', $html);

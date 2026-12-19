@@ -226,6 +226,22 @@ class AgendaReadQuery
             $query->where('events.event_type_id', $criteria->eventTypeId);
         }
 
+        if ($criteria->hidePast) {
+            $now = now();
+            $query->where(function (Builder $upcoming) use ($criteria, $now) {
+                $upcoming->whereRaw('COALESCE(events.ends_at, events.starts_at) > ?', [$now->format('Y-m-d H:i:s')]);
+                if ($criteria->mode === AgendaReadCriteria::MODE_SERIES) {
+                    $upcoming->orWhere(function (Builder $openSeries) use ($now) {
+                        $openSeries->whereIn('events.recurrence_frequency', ['weekly', 'monthly_nth', 'yearly'])
+                            ->where(function (Builder $until) use ($now) {
+                                $until->whereNull('events.recurrence_until')
+                                    ->orWhereDate('events.recurrence_until', '>=', $now->toDateString());
+                            });
+                    });
+                }
+            });
+        }
+
         if ($criteria->channel === 'bulletin') {
             $query->where('events.include_on_baptism_list', true);
         } elseif ($criteria->channel === 'whatsapp') {

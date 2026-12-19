@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
-use Symfony\Component\Process\Process;
+use Illuminate\Support\Facades\Process;
 
 class StopFtpPushCommand extends Command
 {
@@ -89,15 +89,13 @@ Get-CimInstance Win32_Process |
   ConvertTo-Json -Compress
 PS;
 
-        $process = new Process(['powershell', '-NoProfile', '-Command', $script]);
-        $process->setTimeout(30);
-        $process->run();
+        $process = Process::timeout(30)->run(['powershell', '-NoProfile', '-Command', $script]);
 
-        if (! $process->isSuccessful()) {
+        if (! $process->successful()) {
             return [];
         }
 
-        $json = trim($process->getOutput());
+        $json = trim($process->output());
         if ($json === '') {
             return [];
         }
@@ -135,17 +133,15 @@ PS;
      */
     private function findUnixFtpProcesses(): array
     {
-        $process = new Process(['ps', '-eo', 'pid=,args=']);
-        $process->setTimeout(15);
-        $process->run();
+        $process = Process::timeout(15)->run(['ps', '-eo', 'pid=,args=']);
 
-        if (! $process->isSuccessful()) {
+        if (! $process->successful()) {
             return [];
         }
 
         $selfPid = getmypid();
         $rows = [];
-        foreach (preg_split("/\r\n|\n|\r/", trim($process->getOutput())) ?: [] as $line) {
+        foreach (preg_split("/\r\n|\n|\r/", trim($process->output())) ?: [] as $line) {
             $line = trim($line);
             if ($line === '') {
                 continue;
@@ -177,13 +173,12 @@ PS;
         }
 
         if (PHP_OS_FAMILY === 'Windows') {
-            $process = new Process(['taskkill', '/PID', (string) $pid, '/T', '/F']);
-            $process->setTimeout(15);
-            $process->run();
+            $process = Process::timeout(15)->run(['taskkill', '/PID', (string) $pid, '/T', '/F']);
 
-            return $process->isSuccessful() || $process->getExitCode() === 128;
+            return $process->successful() || $process->exitCode() === 128;
         }
 
-        return posix_kill($pid, SIGTERM) || posix_kill($pid, SIGKILL);
+        return Process::timeout(15)->run(['kill', '-TERM', (string) $pid])->successful()
+            || Process::timeout(15)->run(['kill', '-KILL', (string) $pid])->successful();
     }
 }

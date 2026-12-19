@@ -37,6 +37,7 @@ class AgendaMonthLayout
                 'date' => $key,
                 'inMonth' => $cursor->month === $start->month && $cursor->year === $start->year,
                 'isToday' => $cursor->isSameDay(now(config('app.timezone'))),
+                'isPast' => $key < now(config('app.timezone'))->toDateString(),
                 'day' => $cursor->day,
                 'events' => array_slice($events, 0, self::MAX_CHIPS),
                 'more' => max(0, count($events) - self::MAX_CHIPS),
@@ -106,6 +107,7 @@ class AgendaMonthLayout
                     'title' => AgendaDisplayTitle::from((string) $event->title),
                     'status' => $this->statusLabel($event),
                     'rescheduled' => $event->isRescheduledOccurrence(),
+                    'past' => $event->hasEnded(),
                 ];
             }
         }
@@ -162,6 +164,7 @@ class AgendaMonthLayout
             'channels' => $channels,
             'status' => $this->statusLabel($event),
             'rescheduled' => $event->isRescheduledOccurrence(),
+            'past' => $event->hasEnded(),
         ];
     }
 

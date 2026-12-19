@@ -64,6 +64,9 @@ class EventList extends Component
     #[Url(except: '')]
     public string $statusFilter = '';
 
+    #[Url(as: 'ocultar_passados', except: false)]
+    public bool $hidePast = false;
+
     /** Página da vista Agenda (dias com eventos). */
     #[Url(as: 'apage', except: 1)]
     public int $agendaPage = 1;
@@ -100,6 +103,12 @@ class EventList extends Component
     }
 
     public function updatingStatusFilter(): void
+    {
+        $this->resetPage();
+        $this->agendaPage = 1;
+    }
+
+    public function updatingHidePast(): void
     {
         $this->resetPage();
         $this->agendaPage = 1;
@@ -499,6 +508,7 @@ class EventList extends Component
                 status: $status,
                 page: $this->getPage(),
                 perPage: $this->paginatePerPage(),
+                hidePast: $this->hidePast,
             );
         }
 
@@ -518,6 +528,7 @@ class EventList extends Component
             eventTypeId: $typeId,
             channel: $this->channelFilter,
             status: $status,
+            hidePast: $this->hidePast,
         );
     }
 

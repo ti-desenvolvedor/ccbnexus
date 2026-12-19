@@ -12,6 +12,7 @@ class PreventRequestsDuringMaintenance extends Middleware
      * @var array<int, string>
      */
     protected $except = [
-        //
+        // Só responde a super-admin logado; o resto do site continua em 503.
+        'deploy/progresso-detalhado',
     ];
 }

@@ -18,7 +18,7 @@ class SecurityAlertMail extends Mailable
     public function build(): self
     {
         return $this
-            ->subject('[CCB Nexus] Alerta de segurança: '.$this->summary)
+            ->subject('[CCB Nexus] Alerta de segurança: '.strtok($this->summary, "\n"))
             ->text('mail.security-alert-text');
     }
 }

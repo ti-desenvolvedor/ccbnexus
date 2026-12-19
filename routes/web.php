@@ -4,9 +4,11 @@ use App\Http\Controllers\AgendaMonthPdfController;
 use App\Http\Controllers\Auth\LoginCaptchaController;
 use App\Http\Controllers\BaptismListDocxController;
 use App\Http\Controllers\BaptismListPdfController;
+use App\Http\Controllers\DeployProgressDetailController;
 use App\Http\Controllers\EventImportTemplateController;
 use App\Http\Controllers\EventReportExportController;
 use App\Http\Controllers\MarkingsReportExportController;
+use App\Http\Controllers\TwoFactorEnrollmentController;
 use App\Models\Administration;
 use App\Models\Event;
 use App\Models\ImportBatch;
@@ -60,9 +62,9 @@ Route::view('profile', 'profile')
     ->name('profile');
 
 Route::middleware(['auth'])->prefix('profile/two-factor')->name('profile.two-factor.')->group(function () {
-    Route::post('begin', [\App\Http\Controllers\TwoFactorEnrollmentController::class, 'begin'])->name('begin');
-    Route::post('confirm', [\App\Http\Controllers\TwoFactorEnrollmentController::class, 'confirm'])->name('confirm');
-    Route::post('cancel', [\App\Http\Controllers\TwoFactorEnrollmentController::class, 'cancel'])->name('cancel');
+    Route::post('begin', [TwoFactorEnrollmentController::class, 'begin'])->name('begin');
+    Route::post('confirm', [TwoFactorEnrollmentController::class, 'confirm'])->name('confirm');
+    Route::post('cancel', [TwoFactorEnrollmentController::class, 'cancel'])->name('cancel');
 });
 
 Route::view('/accesso/solicitar', 'pages.public.access-request')
@@ -142,6 +144,10 @@ Route::middleware(['auth', 'verified', 'can:visualizar_relatorios'])->group(func
         ->name('secretaria.baptism-list.pdf');
     Route::get('/secretaria/lista-batismos/{report}/docx', BaptismListDocxController::class)
         ->name('secretaria.baptism-list.docx');
+    Route::get('/secretaria/lista-batismos/fonte/{file}', fn (string $file) => response()->file(
+        resource_path('fonts/liberation-sans-narrow/'.$file),
+        ['Content-Type' => 'font/ttf', 'Cache-Control' => 'private, max-age=31536000, immutable'],
+    ))->whereIn('file', \App\Services\BaptismListSheetPreview::FONT_FILES)->name('secretaria.baptism-list.font');
 });
 
 Route::middleware(['auth', 'verified'])->prefix('secretaria')->name('secretaria.')->group(function () {
@@ -254,5 +260,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:update,parking')
         ->name('infrastructure.parkings.edit');
 });
+
+Route::get('/deploy/progresso-detalhado', DeployProgressDetailController::class)
+    ->middleware(['auth', 'throttle:60,1'])
+    ->name('deploy.progress-detail');
 
 require __DIR__.'/auth.php';

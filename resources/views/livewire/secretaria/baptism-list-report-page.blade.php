@@ -9,14 +9,17 @@
                 </p>
             </div>
             <div role="tablist" aria-label="{{ __('Modos da lista') }}" class="grid grid-cols-3 gap-2 lg:flex lg:flex-wrap lg:justify-end">
-                @foreach (['listagem' => __('Listagem'), 'visualizacao' => __('Visualização'), 'versoes' => __('Versões')] as $key => $label)
+                @foreach (['listagem' => [__('Listagem'), 'list'], 'visualizacao' => [__('Visualização'), 'eye'], 'versoes' => [__('Versões'), 'history']] as $key => [$label, $icon])
                     <button
                         type="button"
                         role="tab"
                         wire:click="setScreen('{{ $key }}')"
                         aria-selected="{{ $screen === $key ? 'true' : 'false' }}"
-                        class="inline-flex min-h-11 items-center justify-center rounded-xl px-3 py-2 text-center text-sm font-semibold leading-snug focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 {{ $screen === $key ? 'bg-primary-600 text-white' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100' }}"
-                    >{{ $label }}</button>
+                        class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-center text-sm font-semibold leading-snug focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 {{ $screen === $key ? 'bg-primary-600 text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-900' }}"
+                    >
+                        <x-nexus.glyph :name="$icon" @class(['h-4 w-4', 'text-slate-400 dark:text-slate-500' => $screen !== $key]) />
+                        {{ $label }}
+                    </button>
                 @endforeach
             </div>
         </div>
@@ -36,7 +39,10 @@
             <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div class="grid w-full gap-3 sm:grid-cols-2 lg:max-w-xl">
                     <label for="baptism-issue-date" class="block text-sm font-semibold text-slate-800 dark:text-slate-100">
-                        {{ __('Data da lista') }}
+                        <span class="inline-flex items-center gap-1.5">
+                            <x-nexus.glyph name="calendar" class="h-4 w-4 text-slate-400 dark:text-slate-500" />
+                            {{ __('Data da lista') }}
+                        </span>
                         <input
                             id="baptism-issue-date"
                             type="date"
@@ -45,27 +51,24 @@
                         />
                     </label>
                     <div class="flex items-end">
-                        @if ($report)
-                            <button
-                                type="button"
-                                x-data
-                                x-on:click="$dispatch('open-modal', 'baptism-regenerate')"
-                                @disabled(! $regional)
-                                class="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-primary-600 px-4 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
-                            >{{ __('Gerar / atualizar') }}</button>
-                        @else
-                            <button
-                                type="button"
-                                wire:click="generate"
-                                wire:loading.attr="disabled"
-                                wire:target="generate"
-                                @disabled(! $regional)
-                                class="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-primary-600 px-4 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                <span wire:loading.remove wire:target="generate">{{ __('Gerar / atualizar') }}</span>
-                                <span wire:loading wire:target="generate">{{ __('A gerar…') }}</span>
-                            </button>
-                        @endif
+                        <button
+                            type="button"
+                            x-data
+                            x-on:click="$dispatch('open-modal', 'baptism-regenerate')"
+                            wire:loading.attr="disabled"
+                            wire:target="generate,generateNewRevision,resetSectionFilters,confirmApplySection"
+                            @disabled(! $regional || $issueDateLabel === '')
+                            class="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-primary-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <span wire:loading.remove wire:target="generate,generateNewRevision,resetSectionFilters,confirmApplySection" class="inline-flex items-center gap-2">
+                                <x-nexus.glyph name="refresh" class="h-4 w-4" />
+                                {{ __('Gerar / atualizar') }}
+                            </span>
+                            <span wire:loading.flex wire:target="generate,generateNewRevision,resetSectionFilters,confirmApplySection" class="items-center gap-2">
+                                <x-nexus.glyph name="spinner" class="h-4 w-4 animate-spin" />
+                                {{ __('A gerar…') }}
+                            </span>
+                        </button>
                     </div>
                 </div>
 
@@ -86,22 +89,38 @@
                         class="mt-2 grid gap-2 sm:mt-0 sm:grid-cols-2 lg:flex lg:flex-wrap"
                         :class="openActions ? 'grid' : 'hidden sm:grid lg:flex'"
                     >
+                        @php
+                            $actionButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-900';
+                            $actionIcon = 'h-4 w-4 text-slate-500 dark:text-slate-400';
+                        @endphp
+                        <button type="button" x-data x-on:click="$dispatch('open-modal', 'baptism-new-revision')" @disabled(! $regional || $issueDateLabel === '') class="{{ $actionButton }}">
+                            <x-nexus.glyph name="file-plus" class="{{ $actionIcon }}" />
+                            {{ __('Nova revisão Rn') }}
+                        </button>
+                        <button type="button" x-data x-on:click="$dispatch('open-modal', 'baptism-reset-periods')" @disabled(! $regional || $issueDateLabel === '') class="{{ $actionButton }}">
+                            <x-nexus.glyph name="undo" class="{{ $actionIcon }}" />
+                            {{ __('Restaurar períodos') }}
+                        </button>
                         @if ($report)
-                            <button type="button" x-data x-on:click="$dispatch('open-modal', 'baptism-new-revision')" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Nova revisão Rn') }}</button>
-                            <button type="button" x-data x-on:click="$dispatch('open-modal', 'baptism-reset-periods')" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Restaurar períodos') }}</button>
-                            <a href="{{ route('secretaria.baptism-list.pdf', $report) }}" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Baixar PDF') }}</a>
-                            <a href="{{ route('secretaria.baptism-list.pdf', [$report, 'modelo' => 'destaque']) }}" target="_blank" rel="noopener" title="{{ __('Mesmo conteúdo com visual novo, para partilhar no WhatsApp ou ler no telemóvel') }}" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Baixar PDF Destaque') }}</a>
-                            <a href="{{ route('secretaria.baptism-list.docx', $report) }}" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700">{{ __('Baixar Word') }}</a>
-                        @else
-                            <button type="button" wire:click="generateNewRevision" wire:loading.attr="disabled" @disabled(! $regional) class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold disabled:opacity-50 dark:border-slate-700">{{ __('Nova revisão Rn') }}</button>
-                            <button type="button" wire:click="resetSectionFilters" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold dark:border-slate-700">{{ __('Restaurar períodos') }}</button>
+                            <a href="{{ route('secretaria.baptism-list.pdf', $report) }}" target="_blank" rel="noopener" class="{{ $actionButton }}">
+                                <x-nexus.glyph name="download" class="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                                {{ __('Baixar PDF') }}
+                            </a>
+                            <a href="{{ route('secretaria.baptism-list.pdf', [$report, 'modelo' => 'destaque']) }}" target="_blank" rel="noopener" title="{{ __('Mesmo conteúdo com visual novo, para partilhar no WhatsApp ou ler no telemóvel') }}" class="{{ $actionButton }}">
+                                <x-nexus.glyph name="sparkle" class="h-4 w-4 text-amber-500 dark:text-amber-400" />
+                                {{ __('Baixar PDF Destaque') }}
+                            </a>
+                            <a href="{{ route('secretaria.baptism-list.docx', $report) }}" class="{{ $actionButton }}">
+                                <x-nexus.glyph name="file-word" class="h-4 w-4 text-primary-600 dark:text-primary-400" />
+                                {{ __('Baixar Word') }}
+                            </a>
                         @endif
                     </div>
                 </div>
             </div>
         </section>
 
-        @if ($report)
+        @if ($regional)
             @include('livewire.secretaria.partials.baptism-list-generate-confirm')
         @endif
     </header>
@@ -137,6 +156,10 @@
 
     @include('livewire.secretaria.partials.baptism-list-confirm')
 
+    @if ($canMaintain)
+        @include('livewire.secretaria.partials.baptism-list-delete-modal')
+    @endif
+
     @if ($screen === 'versoes')
         @include('livewire.secretaria.partials.baptism-list-revisions')
     @elseif ($report && $screen === 'visualizacao')
@@ -147,12 +170,43 @@
                 $regional?->name ?? $report->regional?->name
             );
         @endphp
+        <div @class(['grid items-start gap-5', 'xl:grid-cols-[minmax(0,1fr)_minmax(24rem,42%)]' => $sheetHtml])>
+        <div class="min-w-0 space-y-6">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p class="text-sm text-slate-600 dark:text-slate-300">
                 {{ __('Emissão') }} {{ $report->issue_date->format('d/m/Y') }} · R{{ sprintf('%02d', $report->revision) }} · {{ $hiddenCount }} {{ __('item(ns) oculto(s)') }}
             </p>
-            <button type="button" wire:click="hideBras" class="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-sm font-semibold text-primary-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-300">{{ __('Ocultar todos Brás') }}</button>
+            @unless ($sheetHtml)
+                <button type="button" wire:click="toggleSheetPreview" class="hidden min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 xl:inline-flex dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
+                    <x-nexus.glyph name="eye" class="h-4 w-4 text-primary-600" />
+                    {{ __('Mostrar pré-visualização ao lado') }}
+                </button>
+            @endunless
+            <button type="button" wire:click="hideBras" wire:confirm="{{ __('Ocultar todos os itens do Brás? Saem da visualização, do PDF e do Word. Pode mostrá-los de novo item a item.') }}" class="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-sm font-semibold text-primary-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-300">{{ __('Ocultar todos Brás') }}</button>
         </div>
+
+        @if ($pdfAdjustments !== [])
+            <x-nexus.alert tone="info">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="min-w-0">
+                        <p class="font-semibold">{{ __('Ajustes no PDF e no Word desta lista') }}</p>
+                        <ul class="mt-1 list-disc space-y-0.5 pl-5">
+                            @foreach ($pdfAdjustments as $line)
+                                <li>{{ $line }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                    @if ($canMaintain)
+                        <button
+                            type="button"
+                            wire:click="resetPdfAdjustments"
+                            wire:confirm="{{ __('Voltar tudo ao padrão? Os modelos por secção, as quebras de página e o texto da coleta desta lista voltam ao padrão.') }}"
+                            class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        >{{ __('Voltar tudo ao padrão') }}</button>
+                    @endif
+                </div>
+            </x-nexus.alert>
+        @endif
 
         <div class="space-y-5">
         @foreach ($displayBlocks as $block)
@@ -166,9 +220,9 @@
                     : ($sectionTitles[$section] ?? $section);
                 $filter = $sectionFilters[$section] ?? null;
                 $first = $items->first();
-                $audienceIntro = $first?->payload['audience_intro']
-                    ?? \App\Services\BaptismListReportBuilder::DEFAULT_AUDIENCE_INTROS[$section]
-                    ?? null;
+                $audienceIntro = ! $isRegionalMeetings && ($sectionModels[$section]['model'] ?? null) === \App\Services\BaptismListSectionModels::TABLE_DESCRIPTION
+                    ? \App\Services\BaptismListSectionModels::description($report, $section, $items)
+                    : null;
                 $sectionHidden = $block['hidden'];
                 $hideAction = $isRegionalMeetings ? 'hideRegionalMeetings' : "hideSection('{$section}')";
                 $showAction = $isRegionalMeetings ? 'showRegionalMeetings' : "showSection('{$section}')";
@@ -233,49 +287,153 @@
                     </div>
 
                     @if ($canMaintain && $items->isNotEmpty())
-                        @php $breakMode = $pageBreaks[$section] ?? 'auto'; @endphp
-                        <div role="group" aria-labelledby="page-break-{{ $section }}" class="space-y-1">
-                            <p id="page-break-{{ $section }}" class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ __('Quebra no PDF antes desta secção') }}</p>
-                            <div class="grid grid-cols-3 gap-2">
-                                @foreach (['auto' => __('Automática'), 'column' => __('Nova coluna'), 'page' => __('Nova página')] as $mode => $label)
-                                    <button
-                                        type="button"
-                                        wire:click="setPageBreak('{{ $section }}', '{{ $mode }}')"
-                                        aria-pressed="{{ $breakMode === $mode ? 'true' : 'false' }}"
-                                        class="inline-flex min-h-11 items-center justify-center rounded-xl px-3 py-2 text-center text-sm font-semibold leading-snug focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 {{ $breakMode === $mode ? 'bg-primary-600 text-white' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100' }}"
-                                    >{{ $label }}</button>
-                                @endforeach
-                            </div>
-                            @if ($breakMode === 'column')
-                                <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{{ __('Se a secção já estiver na coluna da direita, passa para a página seguinte.') }}</p>
-                            @endif
+                        @php
+                            $sm = \App\Services\BaptismListSectionModels::class;
+                            $breakMode = $pageBreaks[$section] ?? 'auto';
+                            $layoutMode = in_array($section, $groupedSections, true) ? 'agrupado' : 'padrao';
+                            $model = $sectionModels[$section] ?? null;
+                            $isTextModel = ($model['model'] ?? null) === $sm::TEXT;
+                            $toolbar = [[
+                                'label' => __('Quebra no PDF antes desta secção'),
+                                'caption' => __('Quebra no PDF'),
+                                'icon' => 'page-break',
+                                'options' => collect(['auto' => [__('Auto'), __('Automática'), 'sparkle'], 'column' => [__('Coluna'), __('Nova coluna'), 'columns'], 'page' => [__('Página'), __('Nova página'), 'document']])
+                                    ->map(fn ($o, $mode) => ['label' => $o[0], 'title' => $o[1], 'icon' => $o[2], 'active' => $breakMode === $mode, 'action' => "setPageBreak('{$section}', '{$mode}')"])->values()->all(),
+                            ]];
+                            if (in_array($section, $groupableSections, true)) {
+                                $toolbar[] = [
+                                    'label' => __('Modelo no PDF e no Word'),
+                                    'caption' => __('Layout'),
+                                    'icon' => 'layout',
+                                    'options' => collect(['agrupado' => [__('Agrupado'), 'layers'], 'padrao' => [__('Desagrupado'), 'rows']])
+                                        ->map(fn ($o, $mode) => ['label' => $o[0], 'title' => $o[0], 'icon' => $o[1], 'active' => $layoutMode === $mode, 'action' => "setLayout('{$section}', '{$mode}')"])->values()->all(),
+                                ];
+                            }
+                            if ($model) {
+                                $models = [
+                                    $sm::TABLE => [__('Tabela'), __('Tabela'), 'table'],
+                                    $sm::TABLE_DESCRIPTION => [__('Com descrição'), __('Tabela com descrição'), 'table-text'],
+                                    $sm::TEXT => [__('Texto'), __('Texto sem tabela'), 'text'],
+                                ];
+                                $toolbar[] = [
+                                    'label' => __('Modelo da secção'),
+                                    'caption' => __('Modelo'),
+                                    'icon' => 'table',
+                                    'options' => collect($models)
+                                        ->map(fn ($o, $value) => ['label' => $o[0], 'title' => $o[1], 'icon' => $o[2], 'active' => $model['model'] === $value, 'action' => "setSectionModel('{$section}', '{$value}')"])->values()->all(),
+                                ];
+                                if (! ($isTextModel && $isRegionalMeetings)) {
+                                    $toolbar[] = [
+                                        'label' => __('Coluna de marcação (quem atende)'),
+                                        'caption' => __('Marcação'),
+                                        'icon' => 'person',
+                                        'options' => [
+                                            ['label' => __('Mostrar'), 'title' => __('Mostrar quem atende'), 'icon' => 'eye', 'active' => $model['marking'], 'action' => "setSectionMarking('{$section}', true)"],
+                                            ['label' => __('Ocultar'), 'title' => __('Ocultar quem atende'), 'icon' => 'eye-off', 'active' => ! $model['marking'], 'action' => "setSectionMarking('{$section}', false)"],
+                                        ],
+                                    ];
+                                }
+                            }
+                            $hints = array_values(array_filter([
+                                $breakMode === 'column' ? __('Se a secção já estiver na coluna da direita, passa para a página seguinte.') : null,
+                                $layoutMode === 'agrupado' && in_array($section, $groupableSections, true)
+                                    ? ($isRegionalMeetings
+                                        ? __('Agrupado: cada tipo de reunião regional na sua faixa, com as reuniões desse tipo juntas.')
+                                        : __('Agrupado: os eventos desta secção ficam sob um título e uma descrição; mesma data e horário numa célula só.'))
+                                    : (in_array($section, $groupableSections, true)
+                                        ? ($isRegionalMeetings
+                                            ? __('Desagrupado: faixa Reuniões Regionais e cada reunião com o título sublinhado em negrito, a sua descrição e a sua linha.')
+                                            : __('Desagrupado: sem a faixa da secção; cada evento com o título completo sublinhado em negrito, a sua descrição e a sua linha.'))
+                                        : null),
+                                $model ? match ($model['model']) {
+                                    $sm::TEXT => $isRegionalMeetings
+                                        ? __('Texto: cada reunião sai em parágrafo, sem tabela.')
+                                        : __('Texto: sem tabela; cada evento numa linha com data, dia, hora e local.'),
+                                    $sm::TABLE => __('Tabela: título e linhas de data, dia, hora e local, sem descrição.'),
+                                    default => __('Tabela com descrição: o texto de público do evento (ou a descrição dele) sai abaixo do título.'),
+                                } : null,
+                            ]));
+                            $buttonOn = 'bg-primary-600 text-white';
+                            $buttonOff = 'border border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
+                            $buttonBase = 'inline-flex min-h-9 items-center justify-center rounded-lg px-3 py-1.5 text-center text-xs font-semibold leading-snug focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500';
+                        @endphp
+                        <div class="space-y-2.5 rounded-2xl border border-slate-200 bg-gradient-to-b from-white to-slate-50 p-2.5 shadow-sm dark:border-slate-700 dark:from-slate-900 dark:to-slate-950">
+                        <div class="flex flex-wrap items-end gap-x-3 gap-y-2.5">
+                            @foreach ($toolbar as $index => $group)
+                                @if ($index > 0)
+                                    <span aria-hidden="true" class="hidden h-8 w-px self-end bg-slate-200 sm:block dark:bg-slate-700"></span>
+                                @endif
+                                <div role="group" aria-label="{{ $group['label'] }}" class="flex min-w-0 flex-col gap-1">
+                                    <p class="flex items-center gap-1 px-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400" title="{{ $group['label'] }}">
+                                        <x-nexus.glyph :name="$group['icon']" class="h-3.5 w-3.5" />
+                                        {{ $group['caption'] }}
+                                    </p>
+                                    <div class="inline-flex gap-0.5 rounded-lg bg-slate-100 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
+                                        @foreach ($group['options'] as $option)
+                                            <button
+                                                type="button"
+                                                wire:click="{{ $option['action'] }}"
+                                                wire:loading.attr="disabled"
+                                                aria-pressed="{{ $option['active'] ? 'true' : 'false' }}"
+                                                title="{{ $option['title'] }}"
+                                                aria-label="{{ $option['title'] }}"
+                                                @class([
+                                                    'inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                                                    'bg-white text-primary-700 shadow-sm ring-1 ring-slate-200 dark:bg-primary-600 dark:text-white dark:ring-primary-500' => $option['active'],
+                                                    'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white' => ! $option['active'],
+                                                ])
+                                            >
+                                                <x-nexus.glyph :name="$option['icon']" @class(['h-4 w-4', 'text-primary-600 dark:text-white' => $option['active'], 'text-slate-400 dark:text-slate-400' => ! $option['active']]) />
+                                                <span class="sr-only">{{ $option['label'] }}</span>
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endforeach
                         </div>
 
-                        @if (in_array($section, $groupableSections, true))
-                            @php $layoutMode = in_array($section, $groupedSections, true) ? 'agrupado' : 'padrao'; @endphp
-                            <div role="group" aria-labelledby="layout-{{ $section }}" class="space-y-1">
-                                <p id="layout-{{ $section }}" class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ __('Modelo no PDF e no Word') }}</p>
-                                <div class="grid grid-cols-2 gap-2">
-                                    @foreach (['padrao' => __('Por secção'), 'agrupado' => __('Agrupado')] as $mode => $label)
-                                        <button
-                                            type="button"
-                                            wire:click="setLayout('{{ $section }}', '{{ $mode }}')"
-                                            aria-pressed="{{ $layoutMode === $mode ? 'true' : 'false' }}"
-                                            class="inline-flex min-h-11 items-center justify-center rounded-xl px-3 py-2 text-center text-sm font-semibold leading-snug focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 {{ $layoutMode === $mode ? 'bg-primary-600 text-white' : 'border border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100' }}"
-                                        >{{ $label }}</button>
-                                    @endforeach
-                                </div>
-                                <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                                    {{ $isRegionalMeetings
-                                        ? __('Agrupado: eventos e reuniões regionais numa faixa só, com o título de cada um sublinhado.')
-                                        : __('Agrupado: eventos na mesma data e horário ficam numa célula só.') }}
-                                </p>
+                        @if ($hints !== [])
+                            <div class="flex items-start gap-1.5 border-t border-slate-200 px-1 pt-2 text-xs leading-relaxed text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                                <x-nexus.glyph name="info" class="mt-0.5 h-3.5 w-3.5" />
+                                <p>{{ implode(' ', $hints) }}</p>
                             </div>
                         @endif
+
+                        @if ($model)
+                            @if (in_array($model['model'], [$sm::TABLE_DESCRIPTION, $sm::TEXT], true) && ! $isRegionalMeetings)
+                                <div class="space-y-2 border-t border-slate-200 px-1 pt-2.5 dark:border-slate-700">
+                                    <p class="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                        <x-nexus.glyph name="table-text" class="h-3.5 w-3.5" />
+                                        {{ __('Descrição da secção') }}
+                                    </p>
+                                    @if ($editingDescriptionKey === $section)
+                                        <form wire:submit="saveSectionDescription" class="space-y-2">
+                                            <label for="section-description-{{ $section }}" class="sr-only">{{ __('Descrição da secção') }}</label>
+                                            <textarea id="section-description-{{ $section }}" wire:model="sectionDescription" rows="4" maxlength="{{ \App\Services\BaptismListSectionModels::DESCRIPTION_MAX }}" class="block w-full rounded-xl border-slate-300 text-sm dark:border-slate-700 dark:bg-slate-950" aria-describedby="section-description-help-{{ $section }}"></textarea>
+                                            @error('sectionDescription')
+                                                <p class="text-sm text-red-600">{{ $message }}</p>
+                                            @enderror
+                                            <p id="section-description-help-{{ $section }}" class="text-sm text-slate-600 dark:text-slate-300">{{ __('Sai na linha abaixo do título no PDF e no Word. Deixe vazio para usar o texto do evento ou o padrão.') }}</p>
+                                            <div class="flex flex-wrap gap-2">
+                                                <button type="submit" class="{{ $buttonBase }} {{ $buttonOn }}">{{ __('Salvar descrição') }}</button>
+                                                <button type="button" wire:click="cancelSectionDescription" class="{{ $buttonBase }} {{ $buttonOff }}">{{ __('Cancelar') }}</button>
+                                            </div>
+                                        </form>
+                                    @else
+                                        <p class="text-sm leading-relaxed text-slate-700 dark:text-slate-200">{{ \App\Services\BaptismListSectionModels::description($report, $section, $items) ?? __('Sem descrição: a linha não aparece.') }}</p>
+                                        <button type="button" wire:click="editSectionDescription('{{ $section }}')" class="{{ $buttonBase }} {{ $buttonOff }} gap-1.5">
+                                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></svg>
+                                            {{ __('Editar descrição') }}
+                                        </button>
+                                    @endif
+                                </div>
+                            @endif
+                        @endif
+                        </div>
                     @endif
                 </div>
 
-                @if (in_array($section, $introListSections, true) && $audienceIntro)
+                @if ($audienceIntro && ! $canMaintain)
                     <p class="mb-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{{ $audienceIntro }}</p>
                 @endif
 
@@ -399,10 +557,22 @@
                         @endforeach
                     </ul>
                 @endif
+                @if ($section === 'coletas-especiais')
+                    <div class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+                        @include('livewire.secretaria.partials.baptism-list-closing-note')
+                    </div>
+                @endif
                 @endif
                 </div>
             </section>
         @endforeach
+        </div>
+        </div>
+        @if ($sheetHtml)
+            <aside class="hidden self-stretch xl:block" aria-label="{{ __('Pré-visualização do PDF / Word') }}">
+                @include('livewire.secretaria.partials.baptism-list-sheet', ['closable' => true, 'sheetWrapper' => 'sticky top-20'])
+            </aside>
+        @endif
         </div>
     @elseif ($regional)
         <x-nexus.empty-state

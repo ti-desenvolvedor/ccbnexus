@@ -25,12 +25,6 @@ class PrepareFtpDeployCommandTest extends TestCase
             $this->files->deleteDirectory($this->destination);
         }
 
-        foreach ([base_path('.ftp-last-deploy'), base_path('.ftp-deploy-manifest.json')] as $marker) {
-            if (is_file($marker)) {
-                $this->files->delete($marker);
-            }
-        }
-
         parent::tearDown();
     }
 

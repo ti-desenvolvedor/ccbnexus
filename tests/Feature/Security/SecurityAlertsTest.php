@@ -3,6 +3,7 @@
 namespace Tests\Feature\Security;
 
 use App\Mail\SecurityAlertMail;
+use App\Models\SystemMessage;
 use App\Models\User;
 use App\Services\Auth\ImpersonationService;
 use Illuminate\Auth\Events\Lockout;
@@ -48,6 +49,41 @@ class SecurityAlertsTest extends TestCase
 
         $user->assignRole('Administrador');
         Mail::assertSent(SecurityAlertMail::class, fn (SecurityAlertMail $mail) => $mail->type === 'high_role_granted');
+    }
+
+    public function test_alert_names_who_received_and_who_granted_the_access(): void
+    {
+        Role::findOrCreate('Administrador', 'web');
+        $admin = User::factory()->create(['name' => 'Ana Admin', 'email' => 'ana@example.com']);
+        $admin->forceFill(['is_super_admin' => true])->save();
+        $target = User::factory()->create(['name' => 'Bruno Alvo', 'email' => 'bruno@example.com']);
+        $this->actingAs($admin);
+
+        $target->assignRole('Administrador');
+        $target->forceFill(['is_super_admin' => true])->save();
+
+        foreach (['high_role_granted', 'super_admin_granted'] as $type) {
+            Mail::assertSent(SecurityAlertMail::class, fn (SecurityAlertMail $mail) => $mail->type === $type
+                && str_contains($mail->summary, 'Para: Bruno Alvo <bruno@example.com>')
+                && str_contains($mail->summary, 'Concedido por: Ana Admin <ana@example.com>')
+                && $mail->context['by_user_email'] === 'ana@example.com');
+        }
+
+        $messages = SystemMessage::query()->where('kind', SystemMessage::KIND_ALERT)->get();
+        $high = $messages->firstWhere('meta.type', 'high_role_granted');
+        $this->assertSame('Alerta de segurança: Papel alto atribuído: Administrador', $high->subject);
+        $this->assertStringContainsString('Para: Bruno Alvo <bruno@example.com>', $high->body);
+        $this->assertStringContainsString('Concedido por: Ana Admin', $high->body);
+        $this->assertStringNotContainsString('high_role_granted', $high->subject);
+    }
+
+    public function test_alert_without_session_says_it_came_from_the_system(): void
+    {
+        $user = User::factory()->create(['name' => 'Carla Seed']);
+        $user->forceFill(['is_super_admin' => true])->save();
+
+        Mail::assertSent(SecurityAlertMail::class, fn (SecurityAlertMail $mail) => str_contains($mail->summary, 'Para: Carla Seed')
+            && str_contains($mail->summary, 'Concedido por: sistema'));
     }
 
     public function test_impersonation_start_sends_alert(): void

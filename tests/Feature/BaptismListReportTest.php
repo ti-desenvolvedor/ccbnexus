@@ -141,6 +141,11 @@ class BaptismListReportTest extends TestCase
             'Cipó&#8209;Guaçu<br>Embu&#8209;Guaçu',
             BaptismListReportBuilder::pdfLocationHtml('Cipó-Guaçu – Embu-Guaçu – Embu-Guaçu'),
         );
+        $this->assertSame(
+            'Cipó&#8209;Guaçu – Embu&#8209;Guaçu',
+            BaptismListReportBuilder::pdfLocationHtml('Cipó-Guaçu – Embu-Guaçu – Embu-Guaçu', false),
+        );
+        $this->assertSame(['Embu-Guaçu – Central'], BaptismListReportBuilder::locationLines('Embu-Guaçu – Central', false));
     }
 
     public function test_secretaria_baptism_list_requires_permission(): void
@@ -926,6 +931,42 @@ class BaptismListReportTest extends TestCase
         $this->assertArrayNotHasKey('publication', $synced->meta ?? []);
     }
 
+    public function test_generate_confirmations_describe_the_list_of_the_chosen_date(): void
+    {
+        [$regional, $user, $report] = $this->draftBulletin();
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        $page = Livewire::actingAs($user)
+            ->test(BaptismListReportPage::class)
+            ->assertSet('reportId', $report->id)
+            ->assertSee('Atualizar a R00 de 15/10/2026?')
+            ->assertSee('Criar a revisão R01 de 15/10/2026?')
+            ->assertDontSee('Esta não é a revisão aberta agora')
+            ->set('issue_date', '2026-11-05')
+            ->assertSee('Gerar a lista de 05/11/2026?')
+            ->assertSee('Ainda não há lista em 05/11/2026')
+            ->assertDontSee('Atualizar a R00 de 05/11/2026?');
+
+        $page->call('generate');
+
+        $november = BaptismListReport::query()
+            ->where('regional_id', $regional->id)
+            ->whereDate('issue_date', '2026-11-05')
+            ->sole();
+        $this->assertSame(0, (int) $november->revision);
+        $page->assertSet('reportId', $november->id);
+        $this->assertSame(1, BaptismListReport::query()->whereDate('issue_date', '2026-10-15')->count());
+
+        $r01 = app(BaptismListReportBuilder::class)->generateOrSync($regional->id, Carbon::parse('2026-10-15'), $user, true);
+        app(BaptismListReportConfirmation::class)->check($r01, $user, $regional->id);
+
+        $page->call('selectRevision', $report->id)
+            ->assertSee('Atualizar a R01 de 15/10/2026?')
+            ->assertSee('A verificação feita é apagada.')
+            ->assertSee('Esta não é a revisão aberta agora')
+            ->assertSee('Criar a revisão R02 de 15/10/2026?');
+    }
+
     public function test_page_records_each_member_ok_and_refuses_another_regional(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-10-22 01:29:00', 'UTC'));
@@ -988,6 +1029,114 @@ class BaptismListReportTest extends TestCase
         $this->assertSame(2, $report->checks()->count());
 
         Carbon::setTestNow();
+    }
+
+    public function test_maintainer_deletes_a_revision_and_the_page_opens_the_previous_one(): void
+    {
+        [$regional, $user, $first] = $this->draftBulletin();
+        $second = app(BaptismListReportBuilder::class)->generateOrSync(
+            $regional->id,
+            Carbon::parse('2026-10-15'),
+            $user,
+            true,
+        );
+        $this->assertSame(1, $second->revision);
+        $this->assertTrue($second->items()->exists());
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)
+            ->test(BaptismListReportPage::class)
+            ->assertSet('reportId', $second->id)
+            ->assertSeeHtml('aria-labelledby="baptism-delete-title"')
+            ->assertSee('não dá para desfazer')
+            ->call('setScreen', 'versoes')
+            ->assertSee('Excluir a lista 15/10/2026 R01')
+            ->assertSeeHtml('$dispatch(\'open-modal\', \'baptism-delete\')')
+            ->call('deleteReport', $second->id)
+            ->assertHasNoErrors()
+            ->assertDispatched('baptism-deleted')
+            ->assertSet('reportId', $first->id)
+            ->assertDontSee('Excluir a lista 15/10/2026 R01');
+
+        $this->assertDatabaseMissing('baptism_list_reports', ['id' => $second->id]);
+        $this->assertDatabaseMissing('baptism_list_report_items', ['baptism_list_report_id' => $second->id]);
+        $this->assertDatabaseHas('baptism_list_reports', ['id' => $first->id]);
+        $this->assertDatabaseHas('activity_log', [
+            'subject_type' => BaptismListReport::class,
+            'subject_id' => $second->id,
+            'event' => 'deleted',
+            'description' => 'Lista de batismos excluída',
+            'causer_id' => $user->id,
+        ]);
+    }
+
+    public function test_validated_list_needs_a_reason_to_be_deleted(): void
+    {
+        [$regional, $user, $report] = $this->draftBulletin();
+        $confirmation = app(BaptismListReportConfirmation::class);
+        $confirmation->check($report, $user, $regional->id);
+        $confirmation->approve($report->fresh(), $user, $regional->id);
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        $page = Livewire::actingAs($user)
+            ->test(BaptismListReportPage::class)
+            ->call('setScreen', 'versoes')
+            ->call('deleteReport', $report->id)
+            ->assertHasErrors('deletion_reason')
+            ->assertNotDispatched('baptism-deleted');
+
+        $this->assertDatabaseHas('baptism_list_reports', ['id' => $report->id]);
+
+        $page->set('deletion_reason', 'Lista gerada com a data de emissão errada.')
+            ->call('deleteReport', $report->id)
+            ->assertHasNoErrors()
+            ->assertSet('reportId', null);
+
+        $this->assertDatabaseMissing('baptism_list_reports', ['id' => $report->id]);
+        $this->assertDatabaseMissing('baptism_list_report_checks', ['baptism_list_report_id' => $report->id]);
+        $log = \Spatie\Activitylog\Models\Activity::query()
+            ->where('subject_type', BaptismListReport::class)
+            ->where('subject_id', $report->id)
+            ->where('event', 'deleted')
+            ->sole();
+        $this->assertSame('Lista gerada com a data de emissão errada.', $log->properties['reason']);
+        $this->assertSame(BaptismListReport::STATUS_READY, $log->properties['status']);
+    }
+
+    public function test_delete_refuses_read_only_users_and_another_regional(): void
+    {
+        [$regional, $user, $report] = $this->draftBulletin();
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        $reader = User::factory()->create(['regional_id' => $regional->id]);
+        $reader->givePermissionTo('visualizar_relatorios');
+        Livewire::actingAs($reader)
+            ->test(BaptismListReportPage::class)
+            ->call('setScreen', 'versoes')
+            ->assertDontSeeHtml('baptism-delete')
+            ->call('deleteReport', $report->id)
+            ->assertForbidden();
+
+        $other = Regional::query()->create([
+            'name' => 'Regional Vizinha',
+            'slug' => 'regional-vizinha-del',
+            'is_active' => true,
+        ]);
+        $neighbor = User::factory()->create(['regional_id' => $other->id]);
+        $neighbor->givePermissionTo(['editar_evento', 'visualizar_relatorios']);
+        session(['nexus.active_regional_id' => $other->id]);
+        Livewire::actingAs($neighbor)
+            ->test(BaptismListReportPage::class)
+            ->call('deleteReport', $report->id)
+            ->assertForbidden();
+
+        try {
+            app(\App\Services\BaptismListReportRemoval::class)->delete($report, $user, '', $other->id);
+            $this->fail('A exclusão cruzou a regional ativa.');
+        } catch (AuthorizationException) {
+        }
+
+        $this->assertDatabaseHas('baptism_list_reports', ['id' => $report->id]);
     }
 
     public function test_pdf_falls_back_to_html_when_word_conversion_is_unavailable(): void

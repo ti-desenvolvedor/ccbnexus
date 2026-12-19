@@ -4,7 +4,9 @@
 @if ($part['kind'] === 'html')
     <div>{!! $part['html'] !!}</div>
 @elseif ($part['kind'] === 'list')
-    <p>{{ $part['lead'] }}</p>
+    @if (($part['lead'] ?? '') !== '')
+        <p>{{ $part['lead'] }}</p>
+    @endif
     <ul>
         @foreach ($part['items'] as $line)
             <li>{{ $line }}</li>

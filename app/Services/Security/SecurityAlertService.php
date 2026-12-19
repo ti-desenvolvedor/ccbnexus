@@ -58,7 +58,7 @@ class SecurityAlertService
 
             app(SystemMessageService::class)->publish([
                 'kind' => SystemMessage::KIND_ALERT,
-                'subject' => __('Alerta de segurança: :type', ['type' => $type]),
+                'subject' => __('Alerta de segurança: :title', ['title' => strtok($summary, "\n")]),
                 'body' => $summary,
                 'regional_id' => null,
                 'created_by' => null,

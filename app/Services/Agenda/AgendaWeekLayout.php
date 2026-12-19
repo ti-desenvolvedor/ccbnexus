@@ -56,6 +56,7 @@ class AgendaWeekLayout
                 'date' => $cursor->toDateString(),
                 'label' => $cursor->copy()->locale(app()->getLocale())->translatedFormat('D d/m'),
                 'isToday' => $cursor->isSameDay($today),
+                'isPast' => $cursor->lt($today->copy()->startOfDay()),
             ];
             $cursor->addDay();
         }
@@ -108,6 +109,7 @@ class AgendaWeekLayout
                         'time' => $eventStart->format('H:i'),
                         'status' => $this->statusLabel($event),
                         'rescheduled' => $event->isRescheduledOccurrence(),
+                        'past' => $event->hasEnded(),
                     ];
                     $cells[$startKey]['continues'] = $cells[$startKey]['continues'] ?? false;
                     for ($next = $hour + 1; $next < $hour + $span && $next <= 21; $next++) {

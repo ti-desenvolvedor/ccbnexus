@@ -27,13 +27,41 @@ class DeployProgressTest extends TestCase
         $this->assertSame(25, $payload['percent']);
         $this->assertSame('uploading', $payload['status']);
         $this->assertSame('upload', $payload['step']);
-        $this->assertSame('app/Support/DeployProgress.php', $payload['current_file']);
-        $this->assertStringContainsString('Enviando app/Support/DeployProgress.php', $payload['activity']);
+        $this->assertSame('Enviando arquivo 10 de 40', $payload['activity']);
         $this->assertSame(42, $payload['eta_seconds']);
         $this->assertStringContainsString('42s', (string) $payload['eta_label']);
-        $this->assertSame('done', $payload['steps'][0]['state']);
-        $this->assertSame('active', $payload['steps'][1]['state']);
-        $this->assertStringContainsString('ETA 42s', (string) $payload['steps'][1]['detail']);
+        $this->assertSame(['tests', 'prepare', 'upload', 'finish', 'live'], array_column($payload['steps'], 'id'));
+        $this->assertSame('done', $payload['steps'][1]['state']);
+        $this->assertSame('active', $payload['steps'][2]['state']);
+        $this->assertStringContainsString('ETA 42s', (string) $payload['steps'][2]['detail']);
+    }
+
+    public function test_public_payload_never_carries_file_names_but_detail_does(): void
+    {
+        $payload = DeployProgress::payload(3, 7, 'uploading', [
+            'current_file' => 'laravel/app/Services/BaptismListGrouping.php',
+        ]);
+        $json = DeployProgress::encode($payload);
+
+        $this->assertArrayNotHasKey('current_file', $payload);
+        $this->assertStringNotContainsString('BaptismListGrouping', $json);
+        $this->assertStringNotContainsString('app/', $json);
+
+        $this->assertSame('app/Services/BaptismListGrouping.php', DeployProgress::detail('laravel/app/Services/BaptismListGrouping.php')['current_file']);
+    }
+
+    public function test_tests_step_shows_passed_count_duration_or_skip(): void
+    {
+        $passed = DeployProgress::payload(0, 5, 'starting', [
+            'tests' => ['passed' => 401],
+            'step_durations' => ['tests' => 112_000],
+        ]);
+        $this->assertSame('done', $passed['steps'][0]['state']);
+        $this->assertSame('401 testes aprovados', $passed['steps'][0]['detail']);
+        $this->assertSame(112_000, $passed['steps'][0]['duration_ms']);
+
+        $skipped = DeployProgress::payload(0, 5, 'starting', ['tests' => ['skipped' => true]]);
+        $this->assertSame('Não corridos neste deploy', $skipped['steps'][0]['detail']);
     }
 
     public function test_starting_shows_prepare_estimate(): void
@@ -43,7 +71,7 @@ class DeployProgressTest extends TestCase
         ]);
 
         $this->assertSame('prepare', $payload['step']);
-        $this->assertSame('active', $payload['steps'][0]['state']);
+        $this->assertSame('active', $payload['steps'][1]['state']);
         $this->assertSame('SSH: artisan down', $payload['activity']);
         $this->assertStringContainsString('15–40s', (string) $payload['eta_label']);
     }
@@ -59,9 +87,9 @@ class DeployProgressTest extends TestCase
         $this->assertSame(95_400, $payload['elapsed_ms']);
         $this->assertSame(15_400, $payload['step_elapsed_ms']);
         $this->assertSame(['prepare' => 6_200, 'upload' => 73_800], $payload['step_durations_ms']);
-        $this->assertSame(6_200, $payload['steps'][0]['duration_ms']);
-        $this->assertSame(73_800, $payload['steps'][1]['duration_ms']);
-        $this->assertNull($payload['steps'][2]['duration_ms']);
+        $this->assertSame(6_200, $payload['steps'][1]['duration_ms']);
+        $this->assertSame(73_800, $payload['steps'][2]['duration_ms']);
+        $this->assertNull($payload['steps'][3]['duration_ms']);
     }
 
     public function test_estimate_eta_from_rate(): void

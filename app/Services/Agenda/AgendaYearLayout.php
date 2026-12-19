@@ -74,6 +74,7 @@ class AgendaYearLayout
                     'draft' => 'neutral',
                     default => 'success',
                 },
+                'past' => $event->hasEnded(),
             ];
         }
 
@@ -214,6 +215,7 @@ class AgendaYearLayout
                     'rightEditId' => $right['event']->agendaEditId(),
                     'leftTime' => $left['start']->format('H:i'),
                     'rightTime' => $right['start']->format('H:i'),
+                    'past' => $left['event']->hasEnded() && $right['event']->hasEnded(),
                 ];
             }
         }
@@ -245,6 +247,7 @@ class AgendaYearLayout
                     'time' => $item['start']->format('H:i'),
                     'title' => AgendaDisplayTitle::from((string) $item['event']->title),
                     'conflicts' => true,
+                    'past' => $item['event']->hasEnded(),
                 ];
             }
             usort($bars, fn (array $a, array $b) => [$a['date'], $a['time'], $a['eventId']] <=> [$b['date'], $b['time'], $b['eventId']]);
@@ -325,6 +328,7 @@ class AgendaYearLayout
                     'draft' => 'Rascunho',
                     default => null,
                 },
+                'past' => $event->hasEnded(),
             ];
         }
 
@@ -465,11 +469,13 @@ class AgendaYearLayout
                     'draft' => 'Rascunho',
                     default => null,
                 },
-                'tone' => match ($status) {
-                    'pending_approval' => 'bg-amber-500',
-                    'draft' => 'bg-slate-400',
-                    default => 'bg-primary-600',
+                'tone' => match (true) {
+                    $event->hasEnded() => 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                    $status === 'pending_approval' => 'bg-amber-500 text-white',
+                    $status === 'draft' => 'bg-slate-400 text-white',
+                    default => 'bg-primary-600 text-white',
                 },
+                'past' => $event->hasEnded(),
             ];
         }
 
@@ -631,6 +637,7 @@ class AgendaYearLayout
                 'date' => $key,
                 'inMonth' => $cursor->month === $month && $cursor->year === $year,
                 'isToday' => $key === $today,
+                'isPast' => $key < $today,
                 'day' => $cursor->day,
                 'count' => (int) $meta['count'],
                 'hasPending' => (bool) $meta['hasPending'],

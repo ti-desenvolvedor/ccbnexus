@@ -5,7 +5,13 @@
             <p class="text-sm text-slate-600 dark:text-slate-300">{{ __('Avisos, alertas e mensagens de sistema enviados para si.') }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <select wire:model.live="filter" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-800 dark:bg-slate-950">
+            <select wire:model.live="kind" aria-label="{{ __('Tipo') }}" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-800 dark:bg-slate-950">
+                <option value="">{{ __('Todos os tipos') }}</option>
+                @foreach ($kinds as $value => $meta)
+                    <option value="{{ $value }}">{{ __($meta['label']) }}</option>
+                @endforeach
+            </select>
+            <select wire:model.live="filter" aria-label="{{ __('Leitura') }}" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-800 dark:bg-slate-950">
                 <option value="all">{{ __('Todas') }}</option>
                 <option value="unread">{{ __('Não lidas (:count)', ['count' => $unreadCount]) }}</option>
             </select>
@@ -19,14 +25,32 @@
 
     <div class="space-y-3">
         @forelse ($items as $item)
+            @php
+                $look = $item->message->presentation();
+                $accent = [
+                    'danger' => ['bar' => 'border-l-rose-500 dark:border-l-rose-500', 'dot' => 'bg-rose-500', 'text' => 'text-rose-700 dark:text-rose-300'],
+                    'warning' => ['bar' => 'border-l-amber-500 dark:border-l-amber-500', 'dot' => 'bg-amber-500', 'text' => 'text-amber-800 dark:text-amber-300'],
+                    'info' => ['bar' => 'border-l-sky-500 dark:border-l-sky-500', 'dot' => 'bg-sky-500', 'text' => 'text-sky-800 dark:text-sky-300'],
+                    'neutral' => ['bar' => 'border-l-slate-300 dark:border-l-slate-700', 'dot' => 'bg-slate-400', 'text' => 'text-slate-600 dark:text-slate-300'],
+                ][$look['tone']] ?? ['bar' => 'border-l-slate-300', 'dot' => 'bg-slate-400', 'text' => 'text-slate-600'];
+            @endphp
             <article
                 wire:key="inbox-{{ $item->id }}"
-                class="rounded-2xl border p-4 {{ $item->read_at ? 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950' : 'border-primary-200 bg-primary-50/40 dark:border-primary-900 dark:bg-primary-950/30' }}"
+                data-tone="{{ $look['tone'] }}"
+                class="rounded-2xl border border-l-4 p-4 {{ $accent['bar'] }} {{ $item->read_at ? 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950' : 'border-primary-200 bg-primary-50/40 dark:border-primary-900 dark:bg-primary-950/30' }}"
             >
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                         <div class="flex flex-wrap items-center gap-2">
-                            <x-ui.badge>{{ $item->message->kind }}</x-ui.badge>
+                            <x-ui.badge :tone="$look['tone']">
+                                {{ collect([__($look['kind']), $look['type'] ? __($look['type']) : null])->filter()->implode(' · ') }}
+                            </x-ui.badge>
+                            @if ($look['severity'])
+                                <span class="inline-flex items-center gap-1.5 text-xs font-semibold {{ $accent['text'] }}">
+                                    <span class="size-2 rounded-full {{ $accent['dot'] }}" aria-hidden="true"></span>
+                                    {{ __('Gravidade: :level', ['level' => __($look['severity'])]) }}
+                                </span>
+                            @endif
                             @unless ($item->read_at)
                                 <span class="text-xs font-semibold uppercase tracking-wide text-primary-700 dark:text-primary-300">{{ __('Nova') }}</span>
                             @endunless

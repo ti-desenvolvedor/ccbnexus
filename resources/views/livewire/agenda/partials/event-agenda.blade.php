@@ -24,12 +24,20 @@
                 @endif
                 <div class="space-y-2">
                     @foreach ($day['events'] as $event)
-                        <article class="rounded-xl border border-slate-200 px-3 py-3 text-sm dark:border-slate-800">
-                            <div class="font-semibold">
+                        @php $past = ! empty($event['past']); @endphp
+                        <article @class([
+                            'rounded-xl border px-3 py-3 text-sm',
+                            'border-slate-200 dark:border-slate-800' => ! $past,
+                            'border-slate-100 bg-slate-50 text-slate-500 dark:border-slate-900 dark:bg-slate-900/40 dark:text-slate-400' => $past,
+                        ])>
+                            <div @class(['font-semibold' => ! $past, 'font-medium' => $past])>
                                 @if (! empty($canUpdate[$event['editId']]))
-                                    <button type="button" wire:click="openQuickEdit({{ (int) $event['eventId'] }})" class="text-left text-primary-700 hover:underline dark:text-primary-300">{{ $event['time'] }} {{ $event['title'] }}</button>
+                                    <button type="button" wire:click="openQuickEdit({{ (int) $event['eventId'] }})" @class(['text-left hover:underline', 'text-primary-700 dark:text-primary-300' => ! $past, 'text-slate-500 dark:text-slate-400' => $past])>{{ $event['time'] }} {{ $event['title'] }}</button>
                                 @else
                                     {{ $event['time'] }} {{ $event['title'] }}
+                                @endif
+                                @if ($past)
+                                    <x-ui.badge tone="neutral" class="ml-2">Já passou</x-ui.badge>
                                 @endif
                                 @if (! empty($event['rescheduled']))
                                     <x-ui.badge tone="warning" class="ml-2">Remarcada</x-ui.badge>
@@ -38,7 +46,7 @@
                                     <x-ui.badge :tone="$event['status'] === 'Pendente' ? 'warning' : 'neutral'" class="ml-2">{{ $event['status'] }}</x-ui.badge>
                                 @endif
                             </div>
-                            <p class="mt-1 text-slate-600 dark:text-slate-300">
+                            <p @class(['mt-1', 'text-slate-600 dark:text-slate-300' => ! $past])>
                                 {{ $event['type'] }} · {{ $event['place'] }} · {{ $event['attendant'] }}
                                 @if ($event['channels'] !== [])
                                     · {{ implode(', ', $event['channels']) }}

@@ -137,6 +137,48 @@ class AgendaViewsTest extends TestCase
             ->assertSee('· Pendente');
     }
 
+    public function test_past_events_are_muted_and_can_be_hidden_in_every_view(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->travelTo(now()->setDate(2026, 10, 16)->setTime(12, 0));
+        $regional = Regional::query()->create(['name' => 'Regional A', 'slug' => 'regional-a', 'is_active' => true]);
+        $user = User::factory()->create(['regional_id' => $regional->id, 'is_super_admin' => true]);
+        foreach (['Culto antigo' => '2026-10-14', 'Culto futuro' => '2026-10-20'] as $title => $day) {
+            Event::query()->create([
+                'regional_id' => $regional->id,
+                'title' => $title,
+                'starts_at' => $day.' 19:00:00',
+                'ends_at' => $day.' 21:00:00',
+                'status' => 'published',
+                'created_by' => $user->id,
+            ]);
+        }
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        $component = Livewire::actingAs($user)
+            ->test(EventList::class)
+            ->set('cursor', '2026-10-16')
+            ->assertSee('Ocultar o que já passou')
+            ->assertSee('Culto antigo')
+            ->assertSeeHtml('title="Já passou"');
+
+        foreach (['agenda', 'list'] as $view) {
+            $component->set('view', $view)
+                ->assertSee('Culto antigo')
+                ->assertSee('Já passou');
+        }
+
+        $component->set('view', 'year')->set('yearChart', 'board')->assertSee('Já passou');
+
+        $component->set('yearChart', 'calendario')->set('hidePast', true);
+        foreach (['month', 'week', 'agenda', 'list'] as $view) {
+            $component->set('view', $view)
+                ->assertDontSee('Culto antigo')
+                ->assertDontSee('Já passou');
+        }
+        $component->set('view', 'agenda')->assertSee('Culto futuro');
+    }
+
     public function test_series_and_type_filters_stay_available_in_every_view(): void
     {
         $this->seed(RolesAndPermissionsSeeder::class);

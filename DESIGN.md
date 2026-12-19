@@ -70,6 +70,18 @@ Rounded-xl controls and cards; rounded-2xl for command palette / large dialogs. 
 - Command palette and keyboard chords (`g` / `n`).
 - `x-nexus.searchable-select`, empty states, dialogs — see `agents/usabilidade.md`.
 - Agenda quick drawer for create/edit main fields; full form remains multi-tab.
+- Alerts, three levels: `x-nexus.inline-message` (field/line), `x-nexus.alert` (simple box), `x-nexus.callout` (premium, for things that block the next step). Callout: 4px left stripe, tone gradient, solid icon tile, title + count badge, `chips` slot (`x-nexus.callout-chip label value`), `actions` slot (`x-nexus.callout-action`, `variant="ghost"` for secondary, `arrow` on the primary). Tones `danger | warning | success | info` (info follows the palette). Styles live in `.nexus-callout*` in `app.css`. Stack at most 2–3 per screen, or none of them stand out.
+
+```blade
+<x-nexus.callout tone="warning" icon="document" title="Análise de documentos" badge="1 pendência">
+    Há itens aguardando conferência antes de liberar.
+    <x-slot:chips><x-nexus.callout-chip label="Documentos" value="1 pendente" /></x-slot:chips>
+    <x-slot:actions>
+        <x-nexus.callout-action variant="ghost" :href="$docsUrl">Ver documentos</x-nexus.callout-action>
+        <x-nexus.callout-action arrow wire:click="review">Analisar documentos (1)</x-nexus.callout-action>
+    </x-slot:actions>
+</x-nexus.callout>
+```
 
 ## Do's and Don'ts
 

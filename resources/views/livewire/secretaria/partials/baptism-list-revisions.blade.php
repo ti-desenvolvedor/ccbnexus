@@ -1,3 +1,7 @@
+@php
+    $canDeleteRevisions = $revisions->isNotEmpty() && auth()->user()->can('delete', $revisions->first());
+    $trashIcon = '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>';
+@endphp
 <section aria-labelledby="revisions-heading" class="rounded-xl border border-slate-200 dark:border-slate-800">
     <div class="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
         <h2 id="revisions-heading" class="text-sm font-semibold text-slate-900 dark:text-slate-100">Versões da lista</h2>
@@ -16,18 +20,35 @@
                         'archived' => 'Arquivada',
                         default => ((int) ($revision->checks_count ?? 0) > 0) ? 'Em conferência' : 'Rascunho',
                     };
+                    $revisionLabel = $revision->issue_date->format('d/m/Y').' · R'.sprintf('%02d', $revision->revision);
+                    $deleteTarget = [
+                        'id' => $revision->id,
+                        'label' => $revisionLabel,
+                        'validated' => $revision->status === \App\Models\BaptismListReport::STATUS_READY,
+                    ];
                 @endphp
                 <li class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <p class="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                            {{ $revision->issue_date->format('d/m/Y') }} · R{{ sprintf('%02d', $revision->revision) }}
+                            {{ $revisionLabel }}
                             @if ((int) $revision->id === (int) ($report?->id))
                                 <span class="ml-2 text-xs font-semibold text-primary-700 dark:text-primary-300">Aberta</span>
                             @endif
                         </p>
                         <p class="text-sm text-slate-600 dark:text-slate-300">{{ $statusLabel }}@if ($revision->generated_at) · {{ $revision->generated_at->timezone(\App\Services\BaptismListDocumentBlocks::DISPLAY_TIMEZONE)->format('d/m/Y H:i') }} @endif</p>
                     </div>
-                    <button type="button" wire:click="selectRevision({{ $revision->id }})" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-800 dark:border-slate-800 dark:text-slate-100">Abrir listagem</button>
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <button type="button" wire:click="selectRevision({{ $revision->id }})" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-800 dark:border-slate-800 dark:text-slate-100">Abrir listagem</button>
+                        @if ($canDeleteRevisions)
+                            <button
+                                type="button"
+                                x-data
+                                x-on:click="$dispatch('baptism-delete-target', @js($deleteTarget)); $dispatch('open-modal', 'baptism-delete')"
+                                aria-label="Excluir a lista {{ $revision->issue_date->format('d/m/Y') }} R{{ sprintf('%02d', $revision->revision) }}"
+                                class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-rose-200 px-4 text-sm font-semibold text-rose-800 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-rose-900 dark:text-rose-200"
+                            >{!! $trashIcon !!} Excluir</button>
+                        @endif
+                    </div>
                 </li>
             @endforeach
         </ul>

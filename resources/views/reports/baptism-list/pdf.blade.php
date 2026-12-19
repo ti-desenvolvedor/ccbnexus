@@ -9,6 +9,11 @@
         ['italic', 'bold', 'LiberationSansNarrow-BoldItalic.ttf'],
     ];
     $useNarrow = is_file($narrowDir.'/'.$narrowFaces[0][2]) && is_file($narrowDir.'/'.$narrowFaces[1][2]);
+    // Pré-visualização na tela: o navegador carrega a fonte por URL e cada página vira uma folha A4.
+    $preview = (bool) ($preview ?? false);
+    $fontSrc = static fn (string $file): string => $preview
+        ? route('secretaria.baptism-list.font', $file)
+        : str_replace('\\', '/', $narrowDir.'/'.$file);
 
     // Mesmas medidas do Word (BaptismListDocumentLayout).
     $layout = \App\Services\BaptismListDocumentLayout::class;
@@ -51,7 +56,7 @@
             font-family: "Arial Narrow";
             font-style: {{ $fontStyle }};
             font-weight: {{ $fontWeight }};
-            src: url("{{ str_replace('\\', '/', $narrowDir.'/'.$fontFile) }}") format("truetype");
+            src: url("{{ $fontSrc($fontFile) }}") format("truetype");
         }
         @endforeach
         @endif
@@ -225,6 +230,43 @@
         .verso .mid { text-align: center; }
         .verso .right { text-align: right; }
         .pagenum:before { content: counter(page); }
+
+        @if ($preview)
+        html { background: #e2e8f0; }
+        body { margin: 0; padding: 16px 0; }
+        .sheet-page {
+            position: relative;
+            box-sizing: border-box;
+            width: 210mm;
+            min-height: 297mm;
+            margin: 0 auto 16px;
+            padding: {{ $marginTopMm }}mm {{ $marginSideMm }}mm {{ $marginBottomMm }}mm;
+            background: #fff;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, .18), 0 8px 24px rgba(15, 23, 42, .08);
+        }
+        .sheet-page .verso {
+            position: absolute;
+            left: {{ $marginSideMm }}mm;
+            right: {{ $marginSideMm }}mm;
+            bottom: 3mm;
+            width: auto;
+            height: auto;
+        }
+        body > .verso { display: none; }
+        [data-preview-section] { scroll-margin-top: 24px; }
+        .preview-focus {
+            outline: 2px solid #2563eb;
+            outline-offset: 2px;
+            animation: preview-pulse 1.6s ease-out 1;
+        }
+        @keyframes preview-pulse {
+            0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, .45); }
+            100% { box-shadow: 0 0 0 12px rgba(37, 99, 235, 0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .preview-focus { animation: none; }
+        }
+        @endif
     </style>
 </head>
 <body>
@@ -410,12 +452,16 @@
             $atoms[] = ['kind' => 'break', 'mode' => $block['break_before'], 'h' => 0.0, 'keep' => false];
         }
         $html = $block['html'];
+        if ($preview && ! empty($block['section'])) {
+            // Só no título/parágrafo: <div class="unit"> precisa ficar literal para a paginação.
+            $html = preg_replace('/<(h2|h3|p)\b/', '<$1 data-preview-section="'.e($block['section']).'"', $html, 1) ?? $html;
+        }
         if (preg_match('/^(.*?)(<table class="list">.*?<\/table>)(.*)$/s', $html, $match)) {
             $sectionSerial++;
             $lead = trim($match[1]);
             $heading = $lead;
             $preamble = '';
-            if (preg_match('/^(.*<\/h[23]>)(.*)$/is', $lead, $leadParts)) {
+            if (preg_match('/^(.*<\/h[23]>|<p class="meeting-title"[^>]*>.*?<\/p>)(.*)$/is', $lead, $leadParts)) {
                 $heading = trim($leadParts[1]);
                 $preamble = trim($leadParts[2]);
             }
@@ -617,6 +663,17 @@
                     <td class="col col-right">{!! $renderAtoms($pages[$page]['right']) !!}</td>
                 </tr>
             </table>
+            @if ($preview)
+                <div class="verso">
+                    <table>
+                        <tr>
+                            <td>Gerado em {{ $generatedLabel }} · {{ $versionLabel }}</td>
+                            <td class="mid">Pág. {{ $page + 1 }}</td>
+                            <td class="right">Vide o verso.</td>
+                        </tr>
+                    </table>
+                </div>
+            @endif
         </div>
     @endfor
 

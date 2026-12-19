@@ -8,9 +8,10 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Modelo de cada secção no boletim (PDF e Word) quando há vários eventos do mesmo tipo.
- * Agrupado: nas tabelas, a mesma data, dia e horário numa célula só; nas reuniões regionais,
- * uma faixa só com o título de cada reunião sublinhado. Por secção: cada evento na sua linha
- * e cada reunião regional com a sua faixa.
+ * Agrupado: faixa da secção, uma descrição e os eventos juntos (mesma data, dia e horário numa
+ * célula só); nas reuniões regionais, cada tipo de reunião na sua faixa.
+ * Desagrupado: sem a faixa da secção; cada evento com o título completo sublinhado em negrito,
+ * a sua descrição e a sua linha; nas reuniões regionais, o mesmo sob a faixa Reuniões Regionais.
  */
 class BaptismListGrouping
 {

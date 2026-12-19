@@ -209,7 +209,7 @@ class BaptismListDocxExporter
         $type = $block['type'] ?? '';
         if (in_array($type, ['group', 'list', 'narrative', 'intro_list'], true) && ($block['banner'] ?? true)) {
             $this->addBanner($section, (string) ($block['title'] ?? ''));
-        } elseif ($type === 'narrative') {
+        } elseif (in_array($type, ['list', 'narrative', 'intro_list'], true) && (string) ($block['title'] ?? '') !== '') {
             $section->addText(
                 htmlspecialchars((string) ($block['title'] ?? ''), ENT_XML1 | ENT_QUOTES, 'UTF-8'),
                 $this->font(BaptismListDocumentLayout::BODY_PT, true, null, false, true),
@@ -218,7 +218,7 @@ class BaptismListDocxExporter
         }
 
         if ($type === 'list') {
-            $this->addDataTable($section, $block['rows'] ?? [], false);
+            $this->addDataTable($section, $block['rows'] ?? [], ! ($block['marking'] ?? true));
             if (! empty($block['note'])) {
                 $section->addText((string) $block['note'], $this->font(), $this->paragraph(['spaceBefore' => 40]));
             }
@@ -249,7 +249,10 @@ class BaptismListDocxExporter
                     $this->paragraph(['alignment' => 'both'])
                 );
             }
-            $this->addDataTable($section, $block['rows'] ?? [], true);
+            $this->addDataTable($section, $block['rows'] ?? [], ! ($block['marking'] ?? false));
+            if (! empty($block['note'])) {
+                $section->addText((string) $block['note'], $this->font(), $this->paragraph(['spaceBefore' => 40]));
+            }
 
             return;
         }
@@ -338,9 +341,10 @@ class BaptismListDocxExporter
             $table->addRow(null, ['cantSplit' => true]);
             $alt = (bool) ($row['alt'] ?? false);
             $vMerge = ! empty($row['merged']) ? 'continue' : (($row['span'] ?? 1) > 1 ? 'restart' : null);
+            $timeMerge = ! empty($row['time_merged']) ? 'continue' : (($row['time_span'] ?? 1) > 1 ? 'restart' : null);
             $this->addPlainCell($table, $widths[0], (string) ($row['date'] ?? ''), $alt, 'center', $vMerge);
             $this->addPlainCell($table, $widths[1], (string) ($row['weekday'] ?? ''), $alt, 'center', $vMerge);
-            $this->addPlainCell($table, $widths[2], (string) ($row['time'] ?? ''), $alt, 'center', $vMerge);
+            $this->addPlainCell($table, $widths[2], (string) ($row['time'] ?? ''), $alt, 'center', $timeMerge);
             $this->addLocationCell($table, $widths[3], $row, $alt, ! $wide);
             if (! $wide) {
                 $this->addLibrasCell($table, $widths[4], ! empty($row['libras']), $alt);
@@ -395,7 +399,7 @@ class BaptismListDocxExporter
     {
         $cell = $table->addCell($width, $this->cellStyle($alt, $joinedRight ? 'right' : null));
         $run = $cell->addTextRun($this->paragraph());
-        $lines = BaptismListReportBuilder::locationLines((string) ($row['location'] ?? ''));
+        $lines = BaptismListReportBuilder::locationLines((string) ($row['location'] ?? ''), $joinedRight);
         if ($lines === []) {
             $run->addText('', $this->font());
         }
@@ -404,6 +408,10 @@ class BaptismListDocxExporter
                 $run->addTextBreak();
             }
             $run->addText(str_replace('-', "\u{2011}", $line), $this->font(BaptismListDocumentLayout::BODY_PT));
+        }
+        if (! $joinedRight && ! empty($row['libras'])) {
+            $run->addText(' ', $this->font());
+            $this->addLibrasIcon($run);
         }
     }
 
@@ -414,12 +422,20 @@ class BaptismListDocxExporter
     {
         $cell = $table->addCell($width, $this->cellStyle($alt, 'left'));
         $run = $cell->addTextRun($this->paragraph(['alignment' => 'right']));
-        $icon = BaptismListDocumentBlocks::librasIconPath();
         if (! $libras) {
             $run->addText('', $this->font());
 
             return;
         }
+        $this->addLibrasIcon($run);
+    }
+
+    /**
+     * @param  TextRun  $run
+     */
+    private function addLibrasIcon($run): void
+    {
+        $icon = BaptismListDocumentBlocks::librasIconPath();
         if (! is_file($icon)) {
             $run->addText('L', $this->font(BaptismListDocumentLayout::BODY_PT, false, null, true));
 

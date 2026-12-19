@@ -53,4 +53,13 @@ class BaptismListReportPolicy
     {
         return $this->approve($user, $report);
     }
+
+    public function delete(User $user, BaptismListReport $report): bool
+    {
+        if (! $user->canMaintainSecretaria()) {
+            return false;
+        }
+
+        return $this->view($user, $report);
+    }
 }

@@ -72,6 +72,32 @@ class BaptismListClosingNoteTest extends TestCase
         $this->assertSame(self::CUSTOM, $revision->meta['closing_note']);
     }
 
+    public function test_closing_note_is_edited_from_the_special_collections_card_on_listagem(): void
+    {
+        [$regional, $user, $report] = $this->bulletin();
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->assertSet('screen', 'listagem')
+            ->assertSeeInOrder(['Coletas especiais', 'Texto da coleta única (fim do boletim)', BaptismListDocumentBlocks::CLOSING_NOTE_SINGLE_COLLECTION, 'Editar texto'])
+            ->call('editClosingNote')
+            ->assertSee('Salvar texto')
+            ->set('closingNote', self::CUSTOM)
+            ->call('saveClosingNote')
+            ->assertHasNoErrors()
+            ->assertSet('screen', 'listagem')
+            ->assertSee(self::CUSTOM)
+            ->assertDontSee('Salvar texto');
+
+        $this->assertSame(self::CUSTOM, $report->fresh()->meta['closing_note'] ?? null);
+
+        $viewer = User::factory()->create(['regional_id' => $regional->id]);
+        $viewer->givePermissionTo('visualizar_relatorios');
+        Livewire::actingAs($viewer)->test(BaptismListReportPage::class)
+            ->assertSee(self::CUSTOM)
+            ->assertDontSee('Editar texto');
+    }
+
     public function test_default_text_depends_on_visible_special_collection_and_custom_text_wins(): void
     {
         [$regional, $user, $report] = $this->bulletin();

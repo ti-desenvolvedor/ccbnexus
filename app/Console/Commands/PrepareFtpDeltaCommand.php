@@ -227,7 +227,9 @@ class PrepareFtpDeltaCommand extends Command
         $changed = [];
 
         foreach ($this->allDeployableFiles($files) as $relative => $absolute) {
-            if (filemtime($absolute) >= $threshold) {
+            // O arquivo pode sumir entre a listagem e o stat (temporarios, views compiladas).
+            $mtime = @filemtime($absolute);
+            if ($mtime !== false && $mtime >= $threshold) {
                 $changed[] = $relative;
             }
         }
@@ -401,7 +403,7 @@ class PrepareFtpDeltaCommand extends Command
         }
 
         $uploads = storage_path('app/public');
-        if ($files->isDirectory($uploads)) {
+        if (FtpDeployLayout::includesUploads() && $files->isDirectory($uploads)) {
             foreach ($files->allFiles($uploads) as $file) {
                 if ($file->getFilename() === '.gitignore') {
                     continue;

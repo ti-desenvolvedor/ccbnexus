@@ -209,23 +209,23 @@ class BaptismListReportBuilder
     /**
      * @return list<string>
      */
-    public static function locationLines(?string $label): array
+    public static function locationLines(?string $label, bool $split = true): array
     {
         $label = self::withoutRepeatedCity($label);
         if ($label === '') {
             return [];
         }
 
-        if (mb_strlen($label) > 18 && preg_match('/^(.*?)\s+[–—-]\s+(.*)$/u', $label, $parts)) {
+        if ($split && mb_strlen($label) > 18 && preg_match('/^(.*?)\s+[–—-]\s+(.*)$/u', $label, $parts)) {
             return [trim($parts[1]), trim($parts[2])];
         }
 
         return [$label];
     }
 
-    public static function pdfLocationHtml(?string $label): string
+    public static function pdfLocationHtml(?string $label, bool $split = true): string
     {
-        $lines = self::locationLines($label);
+        $lines = self::locationLines($label, $split);
         if ($lines === []) {
             return '';
         }
@@ -327,6 +327,8 @@ class BaptismListReportBuilder
                         ? ['closing_note' => BaptismListClosingNote::text($existing)]
                         : []) + (BaptismListGrouping::layouts($existing) !== []
                         ? ['section_layouts' => BaptismListGrouping::layouts($existing)]
+                        : []) + (BaptismListSectionModels::overrides($existing) !== []
+                        ? ['section_models' => BaptismListSectionModels::overrides($existing)]
                         : []),
                 ]);
             } elseif ($existing) {

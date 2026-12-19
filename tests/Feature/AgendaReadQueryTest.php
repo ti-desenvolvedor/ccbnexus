@@ -472,6 +472,54 @@ class AgendaReadQueryTest extends TestCase
         $this->assertSame('2 compromissos', $document['pages'][1]['entries'][0]['detail']);
     }
 
+    public function test_hide_past_keeps_running_and_future_occurrences_without_crossing_regionals(): void
+    {
+        $this->travelTo(Carbon::parse('2026-10-16 20:00:00', config('app.timezone')));
+        [$a, $b] = $this->regionals();
+        $user = $this->viewer($a);
+        $this->event($a, 'Ja terminou', ['starts_at' => '2026-10-10 19:00:00', 'ends_at' => '2026-10-10 21:00:00']);
+        $this->event($a, 'Hoje cedo', ['starts_at' => '2026-10-16 08:00:00', 'ends_at' => '2026-10-16 10:00:00']);
+        $this->event($a, 'Em andamento');
+        $this->event($a, 'Futuro', ['starts_at' => '2026-10-20 19:00:00', 'ends_at' => '2026-10-20 21:00:00']);
+        $this->event($b, 'Futuro de outra regional', ['starts_at' => '2026-10-20 19:00:00', 'ends_at' => '2026-10-20 21:00:00']);
+        session(['nexus.active_regional_id' => $a->id]);
+
+        $read = fn (bool $hidePast) => $this->pluck(app(AgendaReadQuery::class)->read($user, new AgendaReadCriteria(
+            mode: AgendaReadCriteria::MODE_OCCURRENCES,
+            window: AgendaReadCriteria::WINDOW_MONTH,
+            cursor: '2026-10-16',
+            hidePast: $hidePast,
+        )));
+
+        $this->assertSame(['Ja terminou', 'Hoje cedo', 'Em andamento', 'Futuro'], $read(false));
+        $this->assertSame(['Em andamento', 'Futuro'], $read(true));
+    }
+
+    public function test_hide_past_in_series_mode_keeps_open_recurrences(): void
+    {
+        $this->travelTo(Carbon::parse('2026-10-16 20:00:00', config('app.timezone')));
+        [$a] = $this->regionals();
+        $user = $this->viewer($a);
+        $past = ['starts_at' => '2026-01-05 19:00:00', 'ends_at' => '2026-01-05 21:00:00'];
+        $this->event($a, 'Serie sem fim', $past + ['recurrence_frequency' => 'weekly', 'recurrence_until' => null]);
+        $this->event($a, 'Serie ate dezembro', $past + ['recurrence_frequency' => 'weekly', 'recurrence_until' => '2026-12-31']);
+        $this->event($a, 'Serie encerrada', $past + ['recurrence_frequency' => 'weekly', 'recurrence_until' => '2026-06-30']);
+        $this->event($a, 'Evento unico antigo', $past);
+        session(['nexus.active_regional_id' => $a->id]);
+
+        $titles = $this->pluck(app(AgendaReadQuery::class)->read($user, new AgendaReadCriteria(
+            mode: AgendaReadCriteria::MODE_SERIES,
+            hidePast: true,
+        )));
+
+        $this->assertEqualsCanonicalizing(['Serie sem fim', 'Serie ate dezembro'], $titles);
+        $series = Event::query()->where('title', 'Serie sem fim')->firstOrFail();
+        $closed = Event::query()->where('title', 'Serie encerrada')->firstOrFail();
+        $this->assertTrue($series->hasEnded());
+        $this->assertFalse($series->seriesHasEnded());
+        $this->assertTrue($closed->seriesHasEnded());
+    }
+
     public function test_pdf_http_without_regional_is_a_short_page(): void
     {
         $this->regionals();

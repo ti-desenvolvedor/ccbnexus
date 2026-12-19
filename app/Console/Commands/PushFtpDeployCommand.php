@@ -6,6 +6,8 @@ use App\Support\DeployProgress;
 use App\Support\FtpCurlUploader;
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -24,7 +26,9 @@ class PushFtpDeployCommand extends Command
                             {--remote-composer : Nao envia vendor; no servidor roda composer install --no-dev --optimize-autoloader so se o composer.lock mudou, e depois o optimize}
                             {--remote : Apos o upload, roda migrate --force (aditivo), nexus:seed-catalog e optimize via SSH. Nunca fresh/wipe}
                             {--remote-migrate : Alias de --remote (migrate aditivo + seed de catálogo + optimize)}
-                            {--no-maintenance : Nao coloca o site em manutencao durante o envio}';
+                            {--no-maintenance : Nao coloca o site em manutencao durante o envio}
+                            {--skip-tests : Publica sem rodar a suite de testes antes (so emergencia)}
+                            {--force-tests : Roda a suite mesmo se o codigo nao mudou desde a ultima aprovada}';
 
     protected $description = 'Envia o pacote FTP (laravel/ + public_html/) para a Hostinger via FTPS/cURL.';
 
@@ -37,6 +41,11 @@ class PushFtpDeployCommand extends Command
 
     /** @var array<string, int> */
     private array $stepDurations = [];
+
+    /** @var array{passed?: int|null, skipped?: bool}|null */
+    private ?array $tests = null;
+
+    private ?int $testsDurationMs = null;
 
     public function handle(Filesystem $files): int
     {
@@ -80,6 +89,10 @@ class PushFtpDeployCommand extends Command
         }
 
         $concurrency = $this->resolveConcurrency();
+
+        if (! $this->option('dry-run') && ! $this->runTests()) {
+            return self::FAILURE;
+        }
 
         try {
             $uploader = new FtpCurlUploader((array) config('deploy.ftp'));
@@ -196,9 +209,7 @@ class PushFtpDeployCommand extends Command
                         $this->publishDeployProgress($uploader, $progressPath, $done, $total, 'uploading', [
                             'started_at' => $deployStartedAt,
                             'current_file' => $remote,
-                            'activity' => $remote
-                                ? 'Enviando '.DeployProgress::shortPath($remote)
-                                : "Enviando arquivo {$done} de {$total}",
+                            'activity' => "Enviando arquivo {$done} de {$total}",
                             'eta_seconds' => $eta,
                             'phase' => 'upload',
                         ]);
@@ -342,15 +353,23 @@ class PushFtpDeployCommand extends Command
             $this->clockStepStart = $now;
         }
 
+        $currentFile = is_string($context['current_file'] ?? null) ? $context['current_file'] : null;
+        unset($context['current_file']);
+
         $context += [
             'elapsed_ms' => (int) round(($now - $this->clockStart) * 1000),
             'step_started_ms' => (int) round(($this->clockStepStart - $this->clockStart) * 1000),
-            'step_durations' => $this->stepDurations,
+            'step_durations' => ($this->testsDurationMs !== null ? ['tests' => $this->testsDurationMs] : []) + $this->stepDurations,
+            'tests' => $this->tests,
         ];
 
         try {
             DeployProgress::write($localPath, $current, $total, $status, $context);
             $uploader->uploadFile($localPath, DeployProgress::REMOTE_PATH);
+
+            $detailPath = storage_path('app/'.DeployProgress::DETAIL_PATH);
+            file_put_contents($detailPath, DeployProgress::encode(DeployProgress::detail($currentFile)));
+            $uploader->uploadFile($detailPath, DeployProgress::DETAIL_REMOTE_PATH);
         } catch (Throwable $e) {
             $this->warn('Nao foi possivel publicar o progresso na pagina de manutencao: '.$e->getMessage());
         }
@@ -414,6 +433,125 @@ class PushFtpDeployCommand extends Command
         $failed = $uploader->uploadMany($ordered, 1);
 
         return [$rest, $failed];
+    }
+
+    /**
+     * Roda a suite antes de tocar no servidor: se falhar, nada e enviado e o site nao entra em manutencao.
+     */
+    /**
+     * O processo filho herda o ambiente deste comando (APP_ENV, DB_* do .env local). Sem limpar,
+     * o phpunit.xml não sobrepõe e o RefreshDatabase apaga o banco local de verdade.
+     *
+     * @return array<string, string|false>
+     */
+    public static function testEnvironment(): array
+    {
+        $env = [];
+        $dotenv = base_path('.env');
+        if (is_file($dotenv)) {
+            foreach (array_keys(\Dotenv\Dotenv::parse((string) file_get_contents($dotenv))) as $key) {
+                $env[$key] = false;
+            }
+        }
+
+        return array_merge($env, [
+            'APP_ENV' => 'testing',
+            'DB_CONNECTION' => 'sqlite',
+            'DB_DATABASE' => ':memory:',
+            'CACHE_DRIVER' => 'array',
+            'CACHE_STORE' => 'array',
+            'SESSION_DRIVER' => 'array',
+            'QUEUE_CONNECTION' => 'sync',
+            'MAIL_MAILER' => 'array',
+        ]);
+    }
+
+    private function runTests(): bool
+    {
+        if ($this->option('skip-tests')) {
+            $this->warn('Testes NAO rodados (--skip-tests).');
+            $this->tests = ['skipped' => true];
+
+            return true;
+        }
+
+        $fingerprint = self::testFingerprint();
+        $passedFile = self::testsPassedPath();
+        $previous = is_file($passedFile) ? json_decode((string) file_get_contents($passedFile), true) : null;
+
+        if (! $this->option('force-tests') && is_array($previous) && ($previous['fingerprint'] ?? null) === $fingerprint) {
+            $this->tests = ['passed' => $previous['passed'] ?? null, 'cached' => true];
+            $this->info('Testes OK (código igual ao da última suíte aprovada em '.($previous['at'] ?? '?').'; use --force-tests para rodar de novo).');
+
+            return true;
+        }
+
+        $this->info('Rodando os testes antes de publicar (php artisan test)...');
+        $started = microtime(true);
+        $result = Process::forever()->path(base_path())->env(self::testEnvironment())->run([PHP_BINARY, 'artisan', 'test']);
+        $this->testsDurationMs = (int) round((microtime(true) - $started) * 1000);
+        $output = (string) preg_replace('/\e\[[\d;]*m/', '', $result->output()."\n".$result->errorOutput());
+
+        if ($result->failed()) {
+            $log = storage_path('logs/deploy-tests.log');
+            File::ensureDirectoryExists(dirname($log));
+            File::put($log, $output);
+            $this->error('Testes falharam: nada foi enviado e o site nao entrou em manutencao.');
+            $this->line('  Saida completa dos testes: '.$log);
+            $failures = array_values(array_filter(
+                preg_split('/\R/', $output) ?: [],
+                fn (string $line) => preg_match('/⨯|FAIL|Tests:|Failed asserting|Error/u', $line) === 1,
+            ));
+            foreach (array_slice($failures, 0, 30) as $line) {
+                $this->line('  '.trim($line));
+            }
+
+            return false;
+        }
+
+        $passed = preg_match('/Tests:\s+(\d+)\s+passed/', $output, $m) ? (int) $m[1] : null;
+        $this->tests = ['passed' => $passed];
+        $this->info('Testes OK'.($passed !== null ? ": {$passed} aprovados" : '').' em '.DeployProgress::formatDuration((int) round($this->testsDurationMs / 1000)).'.');
+
+        File::ensureDirectoryExists(dirname($passedFile));
+        File::put($passedFile, (string) json_encode(['fingerprint' => $fingerprint, 'passed' => $passed, 'at' => now()->format('Y-m-d H:i')]));
+
+        return true;
+    }
+
+    /**
+     * Hash de tudo que muda o resultado da suíte: código, testes e dependências.
+     */
+    public static function testFingerprint(): string
+    {
+        $hashes = [];
+
+        foreach (['app', 'bootstrap/app.php', 'config', 'database', 'lang', 'resources', 'routes', 'tests', 'composer.lock', 'phpunit.xml'] as $entry) {
+            $path = base_path($entry);
+            if (is_file($path)) {
+                $hashes[$entry] = hash_file('sha256', $path);
+
+                continue;
+            }
+            if (! is_dir($path)) {
+                continue;
+            }
+            foreach (File::allFiles($path) as $file) {
+                $relative = str_replace('\\', '/', substr($file->getPathname(), strlen(base_path()) + 1));
+                $hashes[$relative] = hash_file('sha256', $file->getPathname());
+            }
+        }
+
+        ksort($hashes);
+
+        return hash('sha256', (string) json_encode($hashes));
+    }
+
+    public static function testsPassedPath(): string
+    {
+        $dir = (string) config('deploy.state_path', '');
+
+        return $dir === '' ? storage_path('framework/deploy-tests-passed.json') : rtrim($dir, '\\/').DIRECTORY_SEPARATOR.'deploy-tests-passed.json';
     }
 
     private function enterMaintenance(): bool

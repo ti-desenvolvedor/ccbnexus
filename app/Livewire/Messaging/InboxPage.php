@@ -3,6 +3,7 @@
 namespace App\Livewire\Messaging;
 
 use App\Livewire\Concerns\UsesAccountPagination;
+use App\Models\SystemMessage;
 use App\Models\SystemMessageRecipient;
 use App\Services\Messaging\SystemMessageService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -19,7 +20,14 @@ class InboxPage extends Component
 
     public string $filter = 'all'; // all | unread
 
+    public string $kind = '';
+
     public function updatingFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingKind(): void
     {
         $this->resetPage();
     }
@@ -52,8 +60,13 @@ class InboxPage extends Component
             $query->whereNull('read_at');
         }
 
+        if (array_key_exists($this->kind, SystemMessage::KINDS)) {
+            $query->whereHas('message', fn ($message) => $message->where('kind', $this->kind));
+        }
+
         return view('livewire.messaging.inbox-page', [
             'items' => $query->paginate($this->paginatePerPage()),
+            'kinds' => SystemMessage::KINDS,
             'unreadCount' => SystemMessageRecipient::query()
                 ->where('user_id', auth()->id())
                 ->whereNull('read_at')

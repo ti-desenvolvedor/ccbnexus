@@ -39,10 +39,18 @@ class SecurityAlertSubscriber
             return;
         }
 
-        $this->alerts->notify('high_role_granted', 'Papel alto atribuído: '.$names->implode(', '), [
+        $summary = implode("\n", [
+            'Papel alto atribuído: '.$names->implode(', '),
+            'Para: '.$this->describe($event->model),
+            'Concedido por: '.$this->describe(auth()->user()),
+        ]);
+
+        $this->alerts->notify('high_role_granted', $summary, [
             'user_id' => $event->model->getKey(),
+            'user_name' => $event->model->name,
             'user_email' => $event->model->email,
             'by_user_id' => auth()->id(),
+            'by_user_email' => auth()->user()?->email,
         ]);
     }
 
@@ -66,11 +74,30 @@ class SecurityAlertSubscriber
             return;
         }
 
-        $this->alerts->notify('super_admin_granted', 'Super-administrador concedido', [
+        $summary = implode("\n", [
+            'Super-administrador concedido',
+            'Para: '.$this->describe($user),
+            'Concedido por: '.$this->describe(auth()->user()),
+        ]);
+
+        $this->alerts->notify('super_admin_granted', $summary, [
             'user_id' => $user->getKey(),
+            'user_name' => $user->name,
             'user_email' => $user->email,
             'by_user_id' => auth()->id(),
+            'by_user_email' => auth()->user()?->email,
         ], dedupKey: (string) $user->getKey());
+    }
+
+    private function describe(mixed $user): string
+    {
+        if (! $user instanceof User) {
+            return 'sistema (sem utilizador com sessão, ex.: comando ou seed)';
+        }
+
+        $regional = $user->regional_id ? $user->regional?->name : null;
+
+        return trim($user->name.' <'.$user->email.'>'.($regional ? ' · '.$regional : '').' · #'.$user->getKey());
     }
 
     public function subscribe(Dispatcher $events): void

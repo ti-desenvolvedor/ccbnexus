@@ -24,7 +24,7 @@
             <tr class="bg-slate-50 dark:bg-slate-900">
                 <th class="sticky left-0 z-10 bg-slate-50 px-2 py-2 text-left dark:bg-slate-900">Hora</th>
                 @foreach ($weekDays as $day)
-                    <th class="px-1 py-2 text-center font-semibold {{ $day['isToday'] ? 'text-primary-700 dark:text-primary-300' : '' }}">
+                    <th class="px-1 py-2 text-center font-semibold {{ $day['isToday'] ? 'text-primary-700 dark:text-primary-300' : (! empty($day['isPast']) ? 'text-slate-400 dark:text-slate-500' : '') }}">
                         <div class="truncate">{{ $day['label'] }}</div>
                         @foreach ($holidaysByDate[$day['date']] ?? [] as $holidayName)
                             <div class="mt-1 truncate text-[11px] font-semibold text-amber-800 dark:text-amber-200" title="{{ $holidayName }}">{{ $holidayName }}</div>
@@ -50,16 +50,18 @@
                         >
                             @foreach ($cell['starts'] as $block)
                                 @php
-                                    $tone = match ($block['status']) {
-                                        'Pendente' => 'bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100',
-                                        'Rascunho' => 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-100',
-                                        default => 'bg-emerald-100 text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100',
+                                    $past = ! empty($block['past']);
+                                    $tone = match (true) {
+                                        $past => 'bg-slate-100 font-medium text-slate-500 dark:bg-slate-900 dark:text-slate-400',
+                                        $block['status'] === 'Pendente' => 'bg-amber-100 font-semibold text-amber-950 dark:bg-amber-950 dark:text-amber-100',
+                                        $block['status'] === 'Rascunho' => 'bg-slate-200 font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100',
+                                        default => 'bg-emerald-100 font-semibold text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100',
                                     };
                                 @endphp
                                 @if (! empty($canUpdate[$block['editId']]))
-                                    <button type="button" wire:click.stop="openQuickEdit({{ (int) $block['eventId'] }})" class="mb-1 block w-full truncate rounded-lg px-1 py-1 text-left font-semibold {{ $tone }}">{{ $block['time'] }} {{ $block['title'] }}@if ($block['status']) · {{ $block['status'] }} @endif @if (! empty($block['rescheduled'])) · Remarcada @endif</button>
+                                    <button type="button" wire:click.stop="openQuickEdit({{ (int) $block['eventId'] }})" class="mb-1 block w-full truncate rounded-lg px-1 py-1 text-left {{ $tone }}" @if ($past) title="Já passou" @endif>{{ $block['time'] }} {{ $block['title'] }}@if ($block['status']) · {{ $block['status'] }} @endif @if (! empty($block['rescheduled'])) · Remarcada @endif @if ($past)<span class="sr-only"> · Já passou</span>@endif</button>
                                 @else
-                                    <div class="mb-1 truncate rounded-lg px-1 py-1 font-semibold {{ $tone }}">{{ $block['time'] }} {{ $block['title'] }}@if ($block['status']) · {{ $block['status'] }} @endif @if (! empty($block['rescheduled'])) · Remarcada @endif</div>
+                                    <div class="mb-1 truncate rounded-lg px-1 py-1 {{ $tone }}" @if ($past) title="Já passou" @endif>{{ $block['time'] }} {{ $block['title'] }}@if ($block['status']) · {{ $block['status'] }} @endif @if (! empty($block['rescheduled'])) · Remarcada @endif @if ($past)<span class="sr-only"> · Já passou</span>@endif</div>
                                 @endif
                             @endforeach
                         </td>

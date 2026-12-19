@@ -4,6 +4,7 @@
     // Não depender de DeployProgress aqui: o artisan down renderiza esta view
     // antes do restante do deploy (classe nova pode ainda não estar no servidor).
     $steps = [
+        ['id' => 'tests', 'label' => 'Testes', 'hint' => 'Suíte automática antes de publicar'],
         ['id' => 'prepare', 'label' => 'Preparando', 'hint' => 'Manutenção e página de status'],
         ['id' => 'upload', 'label' => 'Enviando arquivos', 'hint' => 'Upload FTP do pacote'],
         ['id' => 'finish', 'label' => 'Finalizando', 'hint' => 'Migrate / optimize no servidor'],
@@ -687,14 +688,15 @@
 
             <ol class="timeline" id="deploy-timeline">
                 @foreach ($steps as $index => $step)
-                    <li class="step {{ $index === 0 ? 'is-active' : 'is-pending' }}" data-step="{{ $step['id'] }}">
+                    @php $state = $index === 0 ? 'done' : ($index === 1 ? 'active' : 'pending'); @endphp
+                    <li class="step is-{{ $state }}" data-step="{{ $step['id'] }}">
                         <div class="step__rail">
-                            <span class="step__mark" aria-hidden="true">{{ $index === 0 ? '' : $index + 1 }}</span>
+                            <span class="step__mark" aria-hidden="true">{{ $state === 'done' ? '✓' : ($state === 'active' ? '' : $index + 1) }}</span>
                         </div>
                         <div class="step__body">
                             <p class="step__label">{{ $step['label'] }}<span class="step__time" data-time></span></p>
                             <p class="step__hint">{{ $step['hint'] }}</p>
-                            <p class="step__detail {{ $index === 0 ? 'has-text' : '' }}" data-detail>{{ $index === 0 ? 'Estimativa: 15–40s' : '' }}</p>
+                            <p class="step__detail {{ $state === 'active' ? 'has-text' : '' }}" data-detail>{{ $state === 'active' ? 'Estimativa: 15–40s' : '' }}</p>
                         </div>
                     </li>
                 @endforeach
@@ -934,15 +936,6 @@
 
                 if (typeof data.meter === 'string' && data.meter && meter) meter.textContent = data.meter;
                 if (activity) activity.textContent = data.activity || data.message || 'Atualizando…';
-                if (fileEl) {
-                    if (data.current_file) {
-                        fileEl.hidden = false;
-                        fileEl.textContent = data.current_file;
-                    } else {
-                        fileEl.hidden = true;
-                        fileEl.textContent = '';
-                    }
-                }
                 if (etaEl) etaEl.textContent = data.eta_label || (data.status === 'starting' ? 'Estimativa: 15–40s' : '—');
                 if (fallback && data.message) fallback.textContent = data.message;
                 if (currentEl) currentEl.textContent = String(current);
@@ -985,6 +978,31 @@
 
             pollProgress();
             progressTimer = setInterval(pollProgress, 1200);
+
+            // Nome do arquivo em envio: só para super-admin logado. Qualquer recusa encerra a consulta.
+            var detailUrl = @json(url('/deploy/progresso-detalhado'));
+            var detailTimer = null;
+            function stopDetail() {
+                if (detailTimer) clearInterval(detailTimer);
+                detailTimer = null;
+                if (fileEl) { fileEl.hidden = true; fileEl.textContent = ''; }
+            }
+            function pollDetail() {
+                fetch(detailUrl + '?t=' + Date.now(), {
+                    cache: 'no-store',
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                }).then(function (res) {
+                    if (!res.ok) { stopDetail(); return null; }
+                    return res.json();
+                }).then(function (data) {
+                    if (!data || !fileEl) return;
+                    fileEl.hidden = !data.current_file;
+                    fileEl.textContent = data.current_file || '';
+                }).catch(stopDetail);
+            }
+            pollDetail();
+            detailTimer = setInterval(pollDetail, 2500);
         })();
     </script>
 </body>

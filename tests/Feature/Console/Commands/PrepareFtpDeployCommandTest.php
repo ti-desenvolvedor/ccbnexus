@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Console\Commands;
 
+use App\Support\FtpDeployLayout;
 use Illuminate\Filesystem\Filesystem;
 use Tests\TestCase;
 
@@ -56,10 +57,11 @@ class PrepareFtpDeployCommandTest extends TestCase
         $this->assertStringContainsString('/opt/alt/php85/usr/bin/php artisan nexus:seed-catalog', $readme);
         $this->assertStringContainsString('/opt/alt/php85/usr/bin/php artisan storage:link', $readme);
         $this->assertStringContainsString('/opt/alt/php85/usr/bin/php artisan optimize', $readme);
-        $this->assertFileExists(base_path('.ftp-last-deploy'));
-        $this->assertFileExists(base_path('.ftp-deploy-manifest.json'));
+        $this->assertFileExists(FtpDeployLayout::markerPath());
+        $this->assertFileExists(FtpDeployLayout::manifestPath());
+        $this->assertNotSame(base_path('.ftp-deploy-manifest.json'), FtpDeployLayout::manifestPath());
 
-        $marker = json_decode($this->files->get(base_path('.ftp-last-deploy')), true);
+        $marker = json_decode($this->files->get(FtpDeployLayout::markerPath()), true);
         $this->assertIsArray($marker);
         $this->assertArrayHasKey('prepared_at', $marker);
 

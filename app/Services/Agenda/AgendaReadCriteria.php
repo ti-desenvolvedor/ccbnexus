@@ -34,6 +34,7 @@ final class AgendaReadCriteria
         public readonly bool $forPdf = false,
         public readonly int $page = 1,
         public readonly ?int $perPage = null,
+        public readonly bool $hidePast = false,
     ) {}
 
     public static function pdf(

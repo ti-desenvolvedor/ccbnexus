@@ -3,6 +3,7 @@
 namespace Tests\Feature\Console;
 
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Process;
 use Tests\TestCase;
 
 class PushFtpDeployCommandTest extends TestCase
@@ -75,17 +76,72 @@ class PushFtpDeployCommandTest extends TestCase
             'deploy.ftp.password' => '',
         ]);
 
+        Process::fake(['*' => Process::result("Tests:    401 passed (2524 assertions)\n")]);
+
         $this->artisan('ftp:push', [
             '--path' => $this->destination,
         ])
+            ->expectsOutputToContain('Testes OK: 401 aprovados')
             ->expectsOutputToContain('DEPLOY_FTP_HOST')
             ->assertFailed();
+
+        Process::assertRan(fn ($process) => in_array('test', (array) $process->command, true)
+            && ($process->environment['APP_ENV'] ?? null) === 'testing'
+            && ($process->environment['DB_CONNECTION'] ?? null) === 'sqlite'
+            && ($process->environment['DB_DATABASE'] ?? null) === ':memory:');
+    }
+
+    public function test_suite_environment_never_inherits_the_local_database(): void
+    {
+        $env = \App\Console\Commands\PushFtpDeployCommand::testEnvironment();
+
+        $this->assertSame('testing', $env['APP_ENV']);
+        $this->assertSame(':memory:', $env['DB_DATABASE']);
+        foreach (['DB_HOST', 'DB_USERNAME', 'DB_PASSWORD', 'APP_KEY'] as $key) {
+            if (array_key_exists($key, $env)) {
+                $this->assertFalse($env[$key], "{$key} deveria ser removido do ambiente dos testes");
+            }
+        }
+    }
+
+    public function test_failing_tests_stop_the_deploy_before_touching_the_server(): void
+    {
+        config(['deploy.ftp.host' => '', 'deploy.ftp.username' => '', 'deploy.ftp.password' => '']);
+        Process::fake(['*' => Process::result("  ⨯ it breaks\nTests:    1 failed, 400 passed\n", '', 1)]);
+        $log = storage_path('logs/deploy-tests.log');
+        @unlink($log);
+
+        $this->artisan('ftp:push', ['--path' => $this->destination])
+            ->expectsOutputToContain('Testes falharam: nada foi enviado')
+            ->expectsOutputToContain('deploy-tests.log')
+            ->doesntExpectOutputToContain('DEPLOY_FTP_HOST')
+            ->doesntExpectOutputToContain('Testando conexao FTP')
+            ->assertFailed();
+
+        $this->assertStringContainsString('1 failed, 400 passed', (string) file_get_contents($log));
+        @unlink($log);
+    }
+
+    public function test_skip_tests_and_dry_run_do_not_run_the_suite(): void
+    {
+        config(['deploy.ftp.host' => '', 'deploy.ftp.username' => '', 'deploy.ftp.password' => '']);
+        Process::fake();
+
+        $this->artisan('ftp:push', ['--path' => $this->destination, '--dry-run' => true])->assertSuccessful();
+        $this->artisan('ftp:push', ['--path' => $this->destination, '--skip-tests' => true])
+            ->expectsOutputToContain('Testes NAO rodados')
+            ->assertFailed();
+
+        Process::assertNothingRan();
     }
 
     public function test_ftp_stop_reports_when_nothing_is_running(): void
     {
-        // Nao usa --force aqui: so verifica que o comando responde (pode haver deploy real em andamento).
+        Process::fake();
+
         $this->artisan('ftp:stop', ['--force' => true])
             ->assertSuccessful();
+
+        Process::assertDidntRun(fn ($process) => str_contains(is_array($process->command) ? implode(' ', $process->command) : $process->command, 'taskkill'));
     }
 }

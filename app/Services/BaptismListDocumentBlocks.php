@@ -111,7 +111,9 @@ class BaptismListDocumentBlocks
         $regionalName = BaptismListReportBuilder::regionalDisplayName($report->regional?->name);
 
         $groupedKeys = BaptismListGrouping::sections($report);
-        $regionalGrouped = in_array(BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY, $groupedKeys, true);
+        $regionalKey = BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY;
+        $regionalGrouped = in_array($regionalKey, $groupedKeys, true);
+        $regionalAsTable = BaptismListSectionModels::config($report, $regionalKey)['model'] !== BaptismListSectionModels::TEXT;
         $blocks = [];
         $showedRegionalGroup = false;
         $breaks = BaptismListPageBreaks::breaks($report);
@@ -126,12 +128,23 @@ class BaptismListDocumentBlocks
             $breakMode = null;
         };
 
+        $sectionFrom = 0;
+        $sectionKey = null;
+        $tagSection = static function () use (&$blocks, &$sectionFrom, &$sectionKey): void {
+            for ($i = $sectionFrom; $i < count($blocks); $i++) {
+                $blocks[$i]['section'] ??= $sectionKey;
+            }
+        };
+
         foreach ($order as $key) {
             $items = $sections[$key] ?? collect();
             if ($items->isEmpty()) {
                 continue;
             }
 
+            $tagSection();
+            $sectionFrom = count($blocks);
+            $sectionKey = $key;
             $applyBreak();
             $breakAt = count($blocks);
             $breakMode = in_array($key, $regionalKeys, true)
@@ -142,6 +155,7 @@ class BaptismListDocumentBlocks
                 $groupTitle = 'Reuniões Regionais'.($regionalName ? ' - '.$regionalName : '');
                 $blocks[] = [
                     'type' => 'group',
+                    'section' => $regionalKey,
                     'title' => $groupTitle,
                     'html' => '<h3 class="group">'.$groupTitle.'</h3>',
                     'weight' => 1,
@@ -152,18 +166,19 @@ class BaptismListDocumentBlocks
             if ($key === 'mocidade') {
                 $byMonth = $items->groupBy(fn ($i) => $i->payload['month_label'] ?? '');
                 $firstMonth = self::monthFromPayload($items->first()->payload ?? []);
+                $first = true;
+                if (! in_array($key, $groupedKeys, true)) {
+                    array_push($blocks, ...self::singleBlocks($report, $key, 'Reuniões da Mocidade', $items));
+
+                    continue;
+                }
+                $asText = BaptismListSectionModels::config($report, $key)['model'] === BaptismListSectionModels::TEXT;
                 foreach ($byMonth as $monthLabel => $monthItems) {
                     $sectionTitle = 'Reuniões da Mocidade'.($monthLabel ? ' – '.ucfirst((string) $monthLabel) : '');
-                    $rows = self::tableRows($monthItems, $firstMonth, false, in_array($key, $groupedKeys, true));
-                    $blocks[] = [
-                        'type' => 'list',
-                        'section' => $key,
-                        'title' => $sectionTitle,
-                        'rows' => $rows,
-                        'note' => null,
-                        'html' => '<h2 class="section">'.e($sectionTitle).'</h2><table class="list">'.implode('', array_column($rows, 'html')).'</table>',
-                        'weight' => max(2, $monthItems->count()),
-                    ];
+                    $blocks[] = $asText
+                        ? self::textBlock($report, $key, $sectionTitle, $monthItems, false, $first)
+                        : self::tableBlock($report, $key, $sectionTitle, $monthItems, $firstMonth, true, $first);
+                    $first = false;
                 }
 
                 continue;
@@ -174,6 +189,22 @@ class BaptismListDocumentBlocks
                 $sectionTitle = 'Reunião de Ensinamentos da Obra da Piedade na Regional '.$regionalName;
             }
 
+            if ($key === 'reunioes' && $regionalAsTable) {
+                foreach ($items as $item) {
+                    $itemTitle = trim((string) ($item->payload['title'] ?? '')) ?: 'Reunião';
+                    $blocks[] = self::tableBlock($report, $key, $itemTitle, collect([$item]), null, $regionalGrouped, configKey: $regionalKey, single: ! $regionalGrouped);
+                }
+
+                continue;
+            }
+
+            if (in_array($key, $narrativeSections, true) && $regionalAsTable) {
+                $firstMonth = self::monthFromPayload($items->first()->payload ?? []);
+                $blocks[] = self::tableBlock($report, $key, $sectionTitle, $items, $firstMonth, $regionalGrouped, configKey: $regionalKey, single: ! $regionalGrouped);
+
+                continue;
+            }
+
             if ($key === 'reunioes') {
                 foreach ($items as $item) {
                     $p = $item->payload ?? [];
@@ -182,9 +213,7 @@ class BaptismListDocumentBlocks
                         $itemTitle = 'Reunião';
                     }
                     $parts = [];
-                    $html = $regionalGrouped
-                        ? '<p class="meeting-title">'.e($itemTitle).'</p>'
-                        : '<h2 class="section">'.e($itemTitle).'</h2>';
+                    $html = self::headingHtml($itemTitle, ! $regionalGrouped);
                     $text = trim((string) ($p['description'] ?? ''));
                     if ($text !== '') {
                         if (SimpleRichText::containsMarkup($text)) {
@@ -198,7 +227,7 @@ class BaptismListDocumentBlocks
                     $blocks[] = [
                         'type' => 'narrative',
                         'title' => $itemTitle,
-                        'banner' => ! $regionalGrouped,
+                        'banner' => $regionalGrouped,
                         'parts' => $parts,
                         'html' => self::unit($html),
                         'weight' => 4,
@@ -208,30 +237,19 @@ class BaptismListDocumentBlocks
                 continue;
             }
 
-            if (in_array($key, $listSections, true)) {
-                $firstMonth = self::monthFromPayload($items->first()->payload ?? []);
-                $rows = self::tableRows($items, $firstMonth, false, in_array($key, $groupedKeys, true));
-                $note = ($key === 'ensaios' && $items->contains(fn ($i) => ! empty($i->payload['has_libras'])))
-                    ? 'Com tradução simultânea em Libras (Língua Brasileira de Sinais)'
-                    : null;
-                $html = '<h2 class="section">'.e($sectionTitle).'</h2><table class="list">'.implode('', array_column($rows, 'html')).'</table>';
-                if ($note) {
-                    $html .= '<p class="note">'.e($note).'</p>';
+            if (in_array($key, $listSections, true) || in_array($key, $introListSections, true)) {
+                if (! in_array($key, $groupedKeys, true)) {
+                    array_push($blocks, ...self::singleBlocks($report, $key, $sectionTitle, $items));
+
+                    continue;
                 }
-                $blocks[] = [
-                    'type' => 'list',
-                    'section' => $key,
-                    'title' => $sectionTitle,
-                    'rows' => $rows,
-                    'note' => $note,
-                    'html' => $html,
-                    'weight' => max(2, $items->count()),
-                ];
+                $firstMonth = self::monthFromPayload($items->first()->payload ?? []);
+                $blocks[] = BaptismListSectionModels::config($report, $key)['model'] === BaptismListSectionModels::TEXT
+                    ? self::textBlock($report, $key, $sectionTitle, $items, false)
+                    : self::tableBlock($report, $key, $sectionTitle, $items, $firstMonth, true);
             } elseif (in_array($key, $narrativeSections, true)) {
                 $parts = [];
-                $html = $regionalGrouped
-                    ? '<p class="meeting-title">'.e($sectionTitle).'</p>'
-                    : '<h2 class="section">'.e($sectionTitle).'</h2>';
+                $html = self::headingHtml($sectionTitle, ! $regionalGrouped);
                 foreach ($items as $item) {
                     $p = $item->payload ?? [];
                     $text = trim((string) ($p['description'] ?? ''));
@@ -265,30 +283,10 @@ class BaptismListDocumentBlocks
                 $blocks[] = [
                     'type' => 'narrative',
                     'title' => $sectionTitle,
-                    'banner' => ! $regionalGrouped,
+                    'banner' => $regionalGrouped,
                     'parts' => $parts,
                     'html' => $html,
                     'weight' => 4,
-                ];
-            } elseif (in_array($key, $introListSections, true)) {
-                $intro = collect($items)->map(fn ($i) => $i->payload['audience_intro'] ?? null)->filter()->first()
-                    ?? BaptismListReportBuilder::DEFAULT_AUDIENCE_INTROS[$key]
-                    ?? null;
-                $firstMonth = self::monthFromPayload($items->first()->payload ?? []);
-                $rows = self::tableRows($items, $firstMonth, true, in_array($key, $groupedKeys, true));
-                $html = '<h2 class="section">'.e($sectionTitle).'</h2>';
-                if ($intro) {
-                    $html .= '<p class="intro">'.e($intro).'</p>';
-                }
-                $html .= '<table class="list">'.implode('', array_column($rows, 'html')).'</table>';
-                $blocks[] = [
-                    'type' => 'intro_list',
-                    'section' => $key,
-                    'title' => $sectionTitle,
-                    'intro' => $intro,
-                    'rows' => $rows,
-                    'html' => $html,
-                    'weight' => max(3, $items->count() + 2),
                 ];
             } else {
                 $textItems = [];
@@ -338,9 +336,176 @@ class BaptismListDocumentBlocks
                 }
             }
         }
+        $tagSection();
         $applyBreak();
 
         return $blocks;
+    }
+
+    /**
+     * Desagrupado: sem a faixa da secção; cada evento num bloco próprio, com o título completo
+     * sublinhado e a descrição dele.
+     *
+     * @param  Collection<int, BaptismListReportItem>  $items
+     * @return list<array<string, mixed>>
+     */
+    private static function singleBlocks(BaptismListReport $report, string $key, string $sectionTitle, Collection $items): array
+    {
+        $asText = BaptismListSectionModels::config($report, $key)['model'] === BaptismListSectionModels::TEXT;
+        return $items->values()->map(function (BaptismListReportItem $item) use ($report, $key, $sectionTitle, $asText) {
+            $title = trim((string) ($item->payload['title'] ?? '')) ?: $sectionTitle;
+
+            return $asText
+                ? self::textBlock($report, $key, $title, collect([$item]), true)
+                : self::tableBlock($report, $key, $title, collect([$item]), null, false, single: true);
+        })->all();
+    }
+
+    /**
+     * Modelo Texto: sem tabela. Agrupado = título, descrição e uma linha por evento;
+     * um evento só = título, linha de data e local e a descrição dele.
+     *
+     * @param  Collection<int, BaptismListReportItem>  $items
+     * @return array<string, mixed>
+     */
+    private static function textBlock(BaptismListReport $report, string $key, string $title, Collection $items, bool $single, bool $withDescription = true): array
+    {
+        $config = BaptismListSectionModels::config($report, $key);
+        $intro = null;
+        if ($withDescription) {
+            $intro = ($single ? self::plainDescription((string) ($items->first()->payload['description'] ?? '')) : null)
+                ?? BaptismListSectionModels::description($report, $key, $items);
+        }
+        $lines = $items->map(fn (BaptismListReportItem $item) => self::eventLine($item->payload ?? [], $config['marking']))
+            ->filter()->values()->all();
+
+        $parts = [];
+        $html = self::headingHtml($title, $single);
+        if ($single) {
+            foreach ($lines as $line) {
+                $parts[] = ['kind' => 'plain', 'text' => $line];
+                $html .= '<p class="note">'.e($line).'</p>';
+            }
+            if ($intro) {
+                $parts[] = ['kind' => 'plain', 'text' => $intro];
+                $html .= '<p class="note">'.e($intro).'</p>';
+            }
+        } else {
+            $parts[] = ['kind' => 'list', 'lead' => (string) $intro, 'items' => $lines];
+            $html .= ($intro ? '<p class="note">'.e($intro).'</p>' : '')
+                .'<ul class="slots">'.implode('', array_map(fn ($l) => '<li>'.e($l).'</li>', $lines)).'</ul>';
+        }
+
+        return [
+            'type' => 'narrative',
+            'section' => $key,
+            'title' => $title,
+            'banner' => ! $single,
+            'parts' => $parts,
+            'html' => self::unit($html),
+            'weight' => max(2, count($lines) + ($intro ? 2 : 1)),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function eventLine(array $payload, bool $marking): string
+    {
+        $when = trim(implode(' ', array_filter([
+            (string) ($payload['date'] ?? ''),
+            ($payload['weekday'] ?? '') !== '' ? '('.$payload['weekday'].')' : '',
+            ($payload['time'] ?? '') !== '' ? 'às '.$payload['time'] : '',
+        ])));
+        $attendant = trim((string) ($payload['attendant'] ?? ''));
+
+        return implode(' — ', array_filter([
+            $when,
+            trim((string) ($payload['location_label'] ?? '')).(! empty($payload['has_libras']) ? ' (com Libras)' : ''),
+            $marking && $attendant !== '' && ! str_starts_with($attendant, '—') ? $attendant : '',
+        ], fn ($v) => $v !== ''));
+    }
+
+    /**
+     * Secção em tabela conforme o modelo escolhido: com ou sem linha de descrição e coluna de marcação.
+     *
+     * @param  Collection<int, BaptismListReportItem>  $items
+     * @return array<string, mixed>
+     */
+    private static function tableBlock(
+        BaptismListReport $report,
+        string $key,
+        string $title,
+        Collection $items,
+        ?int $firstMonth,
+        bool $grouped,
+        bool $withDescription = true,
+        ?string $configKey = null,
+        bool $single = false,
+    ): array {
+        $config = BaptismListSectionModels::config($report, $configKey ?? $key);
+        $withIntro = $config['model'] === BaptismListSectionModels::TABLE_DESCRIPTION && $withDescription;
+        $intro = null;
+        if ($withIntro && $single) {
+            $intro = self::plainDescription((string) ($items->first()->payload['description'] ?? ''));
+        }
+        if ($withIntro && $intro === null) {
+            $intro = BaptismListSectionModels::description($report, $key, $items);
+        }
+        if ($intro === null && $configKey !== null && $config['model'] === BaptismListSectionModels::TABLE_DESCRIPTION) {
+            $intro = self::plainDescription((string) ($items->first()->payload['description'] ?? ''));
+        }
+        $rows = self::tableRows($items, $firstMonth, $config['marking'], $grouped);
+        $note = ($key === 'ensaios' && $items->contains(fn ($i) => ! empty($i->payload['has_libras'])))
+            ? 'Com tradução simultânea em Libras (Língua Brasileira de Sinais)'
+            : null;
+
+        $html = self::headingHtml($title, $single);
+        if ($intro) {
+            $html .= '<p class="intro">'.e($intro).'</p>';
+        }
+        $html .= '<table class="list">'.implode('', array_column($rows, 'html')).'</table>';
+        if ($note) {
+            $html .= '<p class="note">'.e($note).'</p>';
+        }
+
+        $isIntro = $config['model'] === BaptismListSectionModels::TABLE_DESCRIPTION;
+
+        return [
+            'type' => $isIntro ? 'intro_list' : 'list',
+            'section' => $key,
+            'title' => $title,
+            'banner' => ! $single,
+            'intro' => $intro,
+            'marking' => $config['marking'],
+            'rows' => $rows,
+            'note' => $note,
+            'html' => $html,
+            'weight' => $isIntro ? max(3, $items->count() + 2) : max(2, $items->count()),
+        ];
+    }
+
+    /**
+     * Desagrupado: título do evento em negrito e sublinhado, sem a faixa da secção.
+     */
+    private static function headingHtml(string $title, bool $single): string
+    {
+        if ($single) {
+            return $title === '' ? '' : '<p class="meeting-title">'.e($title).'</p>';
+        }
+
+        return '<h2 class="section">'.e($title).'</h2>';
+    }
+
+    private static function plainDescription(string $text): ?string
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return null;
+        }
+        $plain = trim(strip_tags(SimpleRichText::containsMarkup($text) ? SimpleRichText::toHtml($text) : $text));
+
+        return $plain === '' ? null : $plain;
     }
 
     /**
@@ -368,8 +533,9 @@ class BaptismListDocumentBlocks
      * @param  iterable<int, BaptismListReportItem>  $items
      * @return list<array<string, mixed>>
      */
-    private static function tableRows(iterable $items, ?int $firstMonth, bool $wide, bool $grouped = false): array
+    private static function tableRows(iterable $items, ?int $firstMonth, bool $marking, bool $grouped = false): array
     {
+        $wide = ! $marking;
         $rows = [];
         foreach ($items as $item) {
             $p = $item->payload ?? [];
@@ -379,28 +545,39 @@ class BaptismListDocumentBlocks
                 'weekday' => (string) ($p['weekday'] ?? ''),
                 'time' => (string) ($p['time'] ?? ''),
                 'location' => (string) ($p['location_label'] ?? $p['title'] ?? ''),
-                'attendant' => (string) ($p['attendant'] ?? ''),
+                'attendant' => $marking ? (string) ($p['attendant'] ?? '') : '',
                 'libras' => ! empty($p['has_libras']),
                 'alt' => (bool) ($firstMonth && $month && $month !== $firstMonth),
                 'wide' => $wide,
                 'span' => 1,
                 'merged' => false,
+                'time_span' => 1,
+                'time_merged' => false,
             ];
         }
 
-        // Modelo agrupado: a mesma data, dia e horário ficam numa célula só (rowspan / vMerge no Word).
+        // Modelo agrupado: a mesma data mescla data e dia; o horário só mescla se também for igual (rowspan / vMerge no Word).
         if ($grouped) {
             $lead = null;
+            $timeLead = null;
             foreach ($rows as $index => $row) {
-                $same = $lead !== null
+                $sameDate = $lead !== null
                     && $row['date'] !== ''
-                    && [$row['date'], $row['weekday'], $row['time']] === [$rows[$lead]['date'], $rows[$lead]['weekday'], $rows[$lead]['time']];
-                if ($same) {
-                    $rows[$index]['merged'] = true;
-                    $rows[$index]['alt'] = $rows[$lead]['alt'];
-                    $rows[$lead]['span']++;
-                } else {
+                    && [$row['date'], $row['weekday']] === [$rows[$lead]['date'], $rows[$lead]['weekday']];
+                if (! $sameDate) {
                     $lead = $index;
+                    $timeLead = $index;
+
+                    continue;
+                }
+                $rows[$index]['merged'] = true;
+                $rows[$index]['alt'] = $rows[$lead]['alt'];
+                $rows[$lead]['span']++;
+                if ($row['time'] === $rows[$timeLead]['time']) {
+                    $rows[$index]['time_merged'] = true;
+                    $rows[$timeLead]['time_span']++;
+                } else {
+                    $timeLead = $index;
                 }
             }
         }
@@ -412,10 +589,14 @@ class BaptismListDocumentBlocks
             if (! $row['merged']) {
                 $span = $row['span'] > 1 ? ' rowspan="'.$row['span'].'"' : '';
                 $html .= '<td class="date"'.$span.'>'.e($row['date']).'</td>'
-                    .'<td class="day"'.$span.'>'.e($row['weekday']).'</td>'
-                    .'<td class="time"'.$span.'>'.e($row['time']).'</td>';
+                    .'<td class="day"'.$span.'>'.e($row['weekday']).'</td>';
             }
-            $html .= '<td class="'.$locClass.'">'.BaptismListReportBuilder::pdfLocationHtml($row['location']).'</td>';
+            if (! $row['time_merged']) {
+                $timeSpan = $row['time_span'] > 1 ? ' rowspan="'.$row['time_span'].'"' : '';
+                $html .= '<td class="time"'.$timeSpan.'>'.e($row['time']).'</td>';
+            }
+            $html .= '<td class="'.$locClass.'">'.BaptismListReportBuilder::pdfLocationHtml($row['location'], ! $wide)
+                .($wide && $row['libras'] ? ' '.self::librasMarkerHtml() : '').'</td>';
             if (! $wide) {
                 $html .= '<td class="lib">'.($row['libras'] ? self::librasMarkerHtml() : '').'</td>'
                     .'<td class="att">'.e($row['attendant']).'</td>';

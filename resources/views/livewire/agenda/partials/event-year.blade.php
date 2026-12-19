@@ -77,9 +77,15 @@
                                                     $day['count'] === 1 => 'bg-slate-50 text-slate-800 dark:bg-slate-900 dark:text-slate-100',
                                                     default => '',
                                                 };
-                                                $tone = $day['hasPending']
-                                                    ? 'text-amber-800 dark:text-amber-200'
-                                                    : ($day['hasDraft'] ? 'text-slate-500' : 'text-slate-800 dark:text-slate-100');
+                                                if (! empty($day['isPast'])) {
+                                                    $heat = $day['count'] > 0 ? 'bg-slate-100 dark:bg-slate-900' : '';
+                                                }
+                                                $tone = match (true) {
+                                                    ! empty($day['isPast']) => 'text-slate-400 dark:text-slate-500',
+                                                    $day['hasPending'] => 'text-amber-800 dark:text-amber-200',
+                                                    $day['hasDraft'] => 'text-slate-500',
+                                                    default => 'text-slate-800 dark:text-slate-100',
+                                                };
                                                 $tipParts = [];
                                                 if ($day['inMonth'] && $day['count'] > 0) {
                                                     $tipParts[] = $day['count'].' evento'.($day['count'] === 1 ? '' : 's');
@@ -103,7 +109,7 @@
                                                 >
                                                     <span class="leading-none font-semibold">{{ $day['day'] }}</span>
                                                     @if ($day['inMonth'] && $day['count'] > 0)
-                                                        <span class="leading-none text-[9px] font-bold tabular-nums text-primary-700 dark:text-primary-300">{{ $day['count'] }}</span>
+                                                        <span @class(['leading-none text-[9px] font-bold tabular-nums', 'text-primary-700 dark:text-primary-300' => empty($day['isPast']), 'text-slate-400 dark:text-slate-500' => ! empty($day['isPast'])])>{{ $day['count'] }}</span>
                                                     @else
                                                         <span class="h-2.5" aria-hidden="true"></span>
                                                     @endif
@@ -164,10 +170,17 @@
 
                         <div class="flex max-h-[70vh] flex-col gap-2 overflow-y-auto p-2">
                             @forelse ($column['cards'] as $card)
-                                <article class="rounded-lg border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-950">
+                                @php $past = ! empty($card['past']); @endphp
+                                <article @class([
+                                    'rounded-lg border p-3',
+                                    'border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-950' => ! $past,
+                                    'border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-900' => $past,
+                                ])>
                                     <div class="flex items-start justify-between gap-2">
                                         <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">{{ $card['day'] }} · {{ $card['time'] }}</p>
-                                        @if ($card['status'])
+                                        @if ($past)
+                                            <x-ui.badge tone="neutral">Já passou</x-ui.badge>
+                                        @elseif ($card['status'])
                                             <x-ui.badge :tone="$card['statusTone']">{{ $card['status'] }}</x-ui.badge>
                                         @endif
                                     </div>
@@ -175,10 +188,14 @@
                                         <button
                                             type="button"
                                             wire:click="openQuickEdit({{ (int) $card['editId'] }})"
-                                            class="mt-1 w-full text-left text-sm font-semibold text-slate-900 hover:text-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-100 dark:hover:text-primary-300"
+                                            @class([
+                                                'mt-1 w-full text-left text-sm hover:text-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:hover:text-primary-300',
+                                                'font-semibold text-slate-900 dark:text-slate-100' => ! $past,
+                                                'font-medium text-slate-500 dark:text-slate-400' => $past,
+                                            ])
                                         >{{ $card['title'] }}</button>
                                     @else
-                                        <p class="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{{ $card['title'] }}</p>
+                                        <p @class(['mt-1 text-sm', 'font-semibold text-slate-900 dark:text-slate-100' => ! $past, 'font-medium text-slate-500 dark:text-slate-400' => $past])>{{ $card['title'] }}</p>
                                     @endif
                                     <p class="mt-1 truncate text-xs text-slate-600 dark:text-slate-300">{{ $card['type'] }} · {{ $card['place'] }}</p>
                                 </article>
@@ -259,10 +276,19 @@
 
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     @foreach ($gantt['cards'] as $card)
-                        <article class="rounded-xl border border-rose-200 bg-white p-4 shadow-sm dark:border-rose-900 dark:bg-slate-950">
+                        @php $past = ! empty($card['past']); @endphp
+                        <article @class([
+                            'rounded-xl border p-4',
+                            'border-rose-200 bg-white shadow-sm dark:border-rose-900 dark:bg-slate-950' => ! $past,
+                            'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/40' => $past,
+                        ])>
                             <div class="flex items-start justify-between gap-2">
-                                <p class="text-xs font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">{{ $card['place'] }}</p>
-                                <x-ui.badge tone="danger">Conflito</x-ui.badge>
+                                <p @class(['text-xs font-semibold uppercase tracking-wide', 'text-rose-700 dark:text-rose-300' => ! $past, 'text-slate-500 dark:text-slate-400' => $past])>{{ $card['place'] }}</p>
+                                @if ($past)
+                                    <x-ui.badge tone="neutral">Já passou</x-ui.badge>
+                                @else
+                                    <x-ui.badge tone="danger">Conflito</x-ui.badge>
+                                @endif
                             </div>
                             <p class="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $card['when'] }}</p>
                             <div class="mt-3 space-y-2">
@@ -317,9 +343,11 @@
                                             @endif
                                             @foreach ($lane['bars'] as $bar)
                                                 @php
-                                                    $barClass = $bar['conflicts']
-                                                        ? 'bg-rose-600 ring-2 ring-rose-300'
-                                                        : 'bg-slate-400 opacity-70';
+                                                    $barClass = match (true) {
+                                                        ! empty($bar['past']) => 'bg-slate-400 dark:bg-slate-600',
+                                                        $bar['conflicts'] => 'bg-rose-600 ring-2 ring-rose-300',
+                                                        default => 'bg-slate-400 opacity-70',
+                                                    };
                                                 @endphp
                                                 @if (! empty($canUpdate[$bar['editId']]))
                                                     <button
@@ -392,23 +420,33 @@
                                         <div class="pointer-events-none absolute inset-y-0 z-[1] w-px bg-rose-500" style="left: {{ $cronograma['todayPct'] }}%;" aria-hidden="true"></div>
                                     @endif
                                     @foreach ($row['cards'] as $card)
+                                        @php
+                                            $past = ! empty($card['past']);
+                                            $cardTone = $past
+                                                ? 'border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-900'
+                                                : 'border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-950';
+                                            $cardText = $past
+                                                ? 'font-medium text-slate-400 dark:text-slate-500'
+                                                : 'font-semibold text-slate-800 dark:text-slate-100';
+                                            $cardTitle = $card['date'].' '.$card['time'].' · '.$card['title'].($past ? ' · Já passou' : '');
+                                        @endphp
                                         @if (! empty($canUpdate[$card['editId']]))
                                             <button
                                                 type="button"
                                                 wire:click="openQuickEdit({{ (int) $card['editId'] }})"
-                                                class="absolute top-2 z-[2] flex h-9 min-w-[4.5rem] items-center overflow-hidden rounded-lg border border-slate-200 bg-white px-2 text-left shadow-sm hover:border-primary-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700 dark:bg-slate-950"
+                                                class="absolute top-2 z-[2] flex h-9 min-w-[4.5rem] items-center overflow-hidden rounded-lg border px-2 text-left hover:border-primary-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 {{ $cardTone }}"
                                                 style="left: {{ $card['left'] }}%; width: {{ max($card['width'], 3.5) }}%;"
-                                                title="{{ $card['date'] }} {{ $card['time'] }} · {{ $card['title'] }}"
+                                                title="{{ $cardTitle }}"
                                             >
-                                                <span class="block truncate text-[11px] font-semibold text-slate-800 dark:text-slate-100">{{ $card['day'] }} · {{ $card['title'] }}</span>
+                                                <span class="block truncate text-[11px] {{ $cardText }}">{{ $card['day'] }} · {{ $card['title'] }}</span>
                                             </button>
                                         @else
                                             <div
-                                                class="absolute top-2 z-[2] flex h-9 min-w-[4.5rem] items-center overflow-hidden rounded-lg border border-slate-200 bg-white px-2 shadow-sm dark:border-slate-700 dark:bg-slate-950"
+                                                class="absolute top-2 z-[2] flex h-9 min-w-[4.5rem] items-center overflow-hidden rounded-lg border px-2 {{ $cardTone }}"
                                                 style="left: {{ $card['left'] }}%; width: {{ max($card['width'], 3.5) }}%;"
-                                                title="{{ $card['date'] }} {{ $card['time'] }} · {{ $card['title'] }}"
+                                                title="{{ $cardTitle }}"
                                             >
-                                                <span class="block truncate text-[11px] font-semibold text-slate-800 dark:text-slate-100">{{ $card['day'] }} · {{ $card['title'] }}</span>
+                                                <span class="block truncate text-[11px] {{ $cardText }}">{{ $card['day'] }} · {{ $card['title'] }}</span>
                                             </div>
                                         @endif
                                     @endforeach
@@ -438,6 +476,7 @@
                     <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-primary-600"></span> Publicado</span>
                     <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-amber-500"></span> Pendente</span>
                     <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-slate-400"></span> Rascunho</span>
+                    <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-slate-200 ring-1 ring-inset ring-slate-300 dark:bg-slate-800 dark:ring-slate-700"></span> Já passou</span>
                 </div>
 
             <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
@@ -471,17 +510,17 @@
                                             <button
                                                 type="button"
                                                 wire:click="openQuickEdit({{ (int) $bar['editId'] }})"
-                                                class="absolute top-2.5 z-[2] h-7 overflow-hidden rounded-md px-1 text-left text-[10px] font-semibold leading-7 text-white shadow-sm hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 {{ $bar['tone'] }}"
+                                                class="absolute top-2.5 z-[2] h-7 overflow-hidden rounded-md px-1 text-left text-[10px] font-semibold leading-7 shadow-sm hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 {{ $bar['tone'] }}"
                                                 style="left: {{ $bar['left'] }}%; width: {{ max($bar['width'], 0.5) }}%;"
-                                                title="{{ $bar['date'] }} {{ $bar['time'] }} · {{ $bar['title'] }}{{ $bar['status'] ? ' · '.$bar['status'] : '' }}"
+                                                title="{{ $bar['date'] }} {{ $bar['time'] }} · {{ $bar['title'] }}{{ $bar['status'] ? ' · '.$bar['status'] : '' }}{{ ! empty($bar['past']) ? ' · Já passou' : '' }}"
                                             >
                                                 <span class="block truncate">{{ $bar['title'] }}</span>
                                             </button>
                                         @else
                                             <div
-                                                class="absolute top-2.5 z-[2] h-7 overflow-hidden rounded-md px-1 text-[10px] font-semibold leading-7 text-white {{ $bar['tone'] }}"
+                                                class="absolute top-2.5 z-[2] h-7 overflow-hidden rounded-md px-1 text-[10px] font-semibold leading-7 {{ $bar['tone'] }}"
                                                 style="left: {{ $bar['left'] }}%; width: {{ max($bar['width'], 0.5) }}%;"
-                                                title="{{ $bar['date'] }} {{ $bar['time'] }} · {{ $bar['title'] }}{{ $bar['status'] ? ' · '.$bar['status'] : '' }}"
+                                                title="{{ $bar['date'] }} {{ $bar['time'] }} · {{ $bar['title'] }}{{ $bar['status'] ? ' · '.$bar['status'] : '' }}{{ ! empty($bar['past']) ? ' · Já passou' : '' }}"
                                             >
                                                 <span class="block truncate">{{ $bar['title'] }}</span>
                                             </div>

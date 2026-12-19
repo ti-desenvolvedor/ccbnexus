@@ -8,12 +8,22 @@ final class DeployProgress
 
     public const REMOTE_PATH = 'public_html/deploy-progress.json';
 
+    /** Nome do arquivo em envio: fora do public_html, só para super-admin logado. */
+    public const DETAIL_PATH = 'deploy-progress-detail.json';
+
+    public const DETAIL_REMOTE_PATH = 'laravel/storage/app/deploy-progress-detail.json';
+
     /**
      * @return list<array{id: string, label: string, hint: string}>
      */
     public static function stepDefinitions(): array
     {
         return [
+            [
+                'id' => 'tests',
+                'label' => 'Testes',
+                'hint' => 'Suíte automática antes de publicar',
+            ],
             [
                 'id' => 'prepare',
                 'label' => 'Preparando',
@@ -47,7 +57,8 @@ final class DeployProgress
      *     phase?: string|null,
      *     elapsed_ms?: int|null,
      *     step_started_ms?: int|null,
-     *     step_durations?: array<string, int>
+     *     step_durations?: array<string, int>,
+     *     tests?: array{passed?: int|null, skipped?: bool}|null
      * }  $context
      * @return array<string, mixed>
      */
@@ -60,7 +71,7 @@ final class DeployProgress
         $step = self::statusToStep($status);
         $activity = isset($context['activity']) && is_string($context['activity']) && $context['activity'] !== ''
             ? $context['activity']
-            : self::defaultActivity($status, $current, $total, $remaining, $context['current_file'] ?? null);
+            : self::defaultActivity($status, $current, $total);
         $etaSeconds = array_key_exists('eta_seconds', $context) ? $context['eta_seconds'] : null;
         if ($etaSeconds !== null) {
             $etaSeconds = max(0, (int) $etaSeconds);
@@ -78,7 +89,8 @@ final class DeployProgress
             }
         }
 
-        $steps = self::stepsFor($status, $current, $total, $remaining, $percent, $activity, $etaSeconds);
+        $tests = is_array($context['tests'] ?? null) ? $context['tests'] : null;
+        $steps = self::stepsFor($status, $current, $total, $remaining, $percent, $activity, $etaSeconds, $tests);
         foreach ($steps as $i => $s) {
             $steps[$i]['duration_ms'] = $durations[$s['id']] ?? null;
         }
@@ -94,7 +106,6 @@ final class DeployProgress
             'meter' => self::meter($current, $total, $percent),
             'message' => $message,
             'activity' => $activity,
-            'current_file' => self::shortPath(is_string($context['current_file'] ?? null) ? $context['current_file'] : null),
             'eta_seconds' => $etaSeconds,
             'eta_label' => self::etaLabel($etaSeconds, $status),
             'started_at' => is_string($context['started_at'] ?? null) ? $context['started_at'] : null,
@@ -102,6 +113,17 @@ final class DeployProgress
             'elapsed_ms' => $elapsedMs,
             'step_elapsed_ms' => $elapsedMs !== null && $stepStartedMs !== null ? max(0, $elapsedMs - $stepStartedMs) : null,
             'step_durations_ms' => $durations,
+            'updated_at' => now()->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @return array{current_file: string|null, updated_at: string}
+     */
+    public static function detail(?string $currentFile): array
+    {
+        return [
+            'current_file' => self::shortPath($currentFile),
             'updated_at' => now()->toIso8601String(),
         ];
     }
@@ -188,12 +210,13 @@ final class DeployProgress
         int $percent,
         ?string $activity = null,
         ?int $etaSeconds = null,
+        ?array $tests = null,
     ): array {
         $active = self::statusToStep($status);
-        $order = ['prepare', 'upload', 'finish', 'live'];
+        $order = ['tests', 'prepare', 'upload', 'finish', 'live'];
         $activeIndex = array_search($active, $order, true);
         if ($activeIndex === false) {
-            $activeIndex = 1;
+            $activeIndex = 2;
         }
 
         $out = [];
@@ -207,7 +230,13 @@ final class DeployProgress
             }
 
             $detail = null;
-            if ($def['id'] === 'prepare') {
+            if ($def['id'] === 'tests') {
+                if (! empty($tests['skipped'])) {
+                    $detail = 'Não corridos neste deploy';
+                } elseif (isset($tests['passed'])) {
+                    $detail = ((int) $tests['passed']).' testes aprovados';
+                }
+            } elseif ($def['id'] === 'prepare') {
                 if ($state === 'active') {
                     $detail = $activity ?: 'Estimativa: 15–40s';
                 } elseif ($state === 'done') {
@@ -298,15 +327,11 @@ final class DeployProgress
         return 'Faltam cerca de '.self::formatDuration($etaSeconds);
     }
 
-    private static function defaultActivity(string $status, int $current, int $total, int $remaining, mixed $currentFile): string
+    private static function defaultActivity(string $status, int $current, int $total): string
     {
-        $file = self::shortPath(is_string($currentFile) ? $currentFile : null);
-
         return match ($status) {
             'starting' => 'Preparando manutenção e status…',
-            'uploading' => $file
-                ? 'Enviando '.$file
-                : ($total > 0 ? "Enviando arquivo {$current} de {$total}" : 'Iniciando envio…'),
+            'uploading' => $total > 0 ? "Enviando arquivo {$current} de {$total}" : 'Iniciando envio…',
             'finishing' => 'Finalizando no servidor…',
             'done' => 'Deploy concluído',
             default => 'Atualizando o site…',
