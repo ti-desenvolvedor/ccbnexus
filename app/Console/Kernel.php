@@ -16,6 +16,7 @@ class Kernel extends ConsoleKernel
         $schedule->command('nexus:sync-holidays')->monthlyOn(1, '06:15');
         $schedule->command('activitylog:clean', ['--force'])->weeklyOn(0, '04:00');
         $schedule->command('nexus:imports-prune')->dailyAt('03:30');
+        $schedule->command('nexus:storage-prune')->dailyAt('03:45');
 
         if ($connection = config('nexus.imports.queue_connection')) {
             $schedule->command('queue:work', [

@@ -229,6 +229,55 @@
             </div>
         @endif
 
+        @if ($canMaintain && $report)
+            <details class="group rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950" @if ($errors->has('newSectionTypeId') || $errors->has('newCategoryName')) open @endif>
+                <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <span class="inline-flex items-center gap-2">
+                        <span class="inline-flex h-6 w-6 items-center justify-center rounded-md bg-primary-50 text-base leading-none text-primary-700 dark:bg-primary-950 dark:text-primary-300" aria-hidden="true">+</span>
+                        {{ __('Adicionar secção') }}
+                    </span>
+                    <svg class="h-4 w-4 transition group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linecap="round" d="M6 9l6 6 6-6" /></svg>
+                </summary>
+                <div class="space-y-4 border-t border-slate-200 px-4 py-4 dark:border-slate-800">
+                    <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                        {{ __('A secção aparece já, mesmo sem eventos, e fica para as próximas listas desta regional. Os eventos do tipo entram quando estiverem marcados para o boletim e a lista for atualizada.') }}
+                    </p>
+                    @php $addButton = 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:opacity-50 sm:w-48 dark:focus-visible:ring-offset-slate-950'; @endphp
+                    <form wire:submit="addTypeSection" class="space-y-1">
+                        <label for="new-section-type" class="block text-xs font-semibold text-slate-700 dark:text-slate-200">{{ __('Tipo de evento já cadastrado') }}</label>
+                        @if ($addableTypes->isEmpty())
+                            <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('Todos os tipos já têm secção nesta lista.') }}</p>
+                        @else
+                            <div class="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                                <div class="min-w-0 flex-1">
+                                    <x-nexus.searchable-select
+                                        id="new-section-type"
+                                        wire:model="newSectionTypeId"
+                                        placeholder="{{ __('Escolha o tipo') }}"
+                                        search-placeholder="{{ __('Buscar tipo...') }}"
+                                        :options="$addableTypes->map(fn ($type) => ['value' => (string) $type->id, 'label' => $type->name])->values()->all()"
+                                    />
+                                </div>
+                                <button type="submit" wire:loading.attr="disabled" wire:target="addTypeSection" class="{{ $addButton }} bg-primary-600 text-white">{{ __('Adicionar secção') }}</button>
+                            </div>
+                        @endif
+                        @error('newSectionTypeId') <p class="text-sm text-rose-700 dark:text-rose-300">{{ $message }}</p> @enderror
+                    </form>
+                    @if ($canCreateCategory)
+                        <form wire:submit="createSectionCategory" class="space-y-1 border-t border-dashed border-slate-200 pt-4 dark:border-slate-800">
+                            <label for="new-category-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-200">{{ __('Ou cadastre uma categoria nova') }}</label>
+                            <div class="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                                <input id="new-category-name" type="text" wire:model="newCategoryName" maxlength="120" placeholder="{{ __('Ex.: Reunião de Porteiros') }}" aria-describedby="new-category-help" class="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-base dark:border-slate-800 dark:bg-slate-950" />
+                                <button type="submit" wire:loading.attr="disabled" wire:target="createSectionCategory" class="{{ $addButton }} border border-slate-200 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800">{{ __('Criar e adicionar') }}</button>
+                            </div>
+                            <p id="new-category-help" class="text-xs text-slate-500 dark:text-slate-400">{{ __('Vira um tipo de evento novo, já marcado para o boletim. Fica disponível na agenda para todas as regionais.') }}</p>
+                            @error('newCategoryName') <p class="text-sm text-rose-700 dark:text-rose-300">{{ $message }}</p> @enderror
+                        </form>
+                    @endif
+                </div>
+            </details>
+        @endif
+
         <div class="space-y-5" @if ($canSort) x-data x-sort="$wire.sortSections($item, $position)" @endif>
         @foreach ($displayBlocks as $block)
             @php
@@ -288,6 +337,14 @@
                         <button type="button" wire:click="{{ $showAction }}" class="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700 dark:bg-slate-900">{{ __('Mostrar secção') }}</button>
                     </div>
                 @else
+                @if (in_array($section, $addedSections, true) && $items->isEmpty())
+                    <div class="mb-4 flex flex-col gap-3 rounded-xl border border-dashed border-slate-300 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700">
+                        <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{{ __('Secção adicionada à mão, ainda sem eventos neste período. Não sai no PDF nem no Word enquanto estiver vazia.') }}</p>
+                        @if ($canMaintain)
+                            <button type="button" wire:click="removeAddedSection(@js($section))" wire:confirm="{{ __('Remover esta secção da lista e das próximas listas da regional? O tipo de evento continua cadastrado.') }}" class="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">{{ __('Remover secção') }}</button>
+                        @endif
+                    </div>
+                @endif
                 <div class="mb-4 space-y-3" @if ($filter) x-data="{ filtersOpen: false }" @endif>
                     @if (in_array($section, $longSections, true))
                         <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{{ __('Janela padrão longa (~2,5 / 3 meses)') }}</p>

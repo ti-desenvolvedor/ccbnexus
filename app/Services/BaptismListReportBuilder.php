@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\BaptismListReport;
 use App\Models\BaptismListReportItem;
 use App\Models\Event;
+use App\Models\EventType;
 use App\Models\EventTypeAudiencePreset;
 use App\Models\RegionalNotice;
 use App\Models\RegionalScheduleChange;
@@ -136,6 +137,37 @@ class BaptismListReportBuilder
      * - Batismos / Mocidade / Jovens: janela longa (~2,5 meses).
      * - Demais: fim do mês da data de início + mês seguinte (ex.: 15/10 → 30/11).
      */
+    /** Secção fixa do boletim para o tipo, ou a secção própria tipo-{slug}. */
+    public static function sectionForType(?EventType $type): string
+    {
+        $slug = $type?->slug;
+        $section = $type?->meta['report_section']
+            ?? match ($slug) {
+                'batismo' => 'batismos',
+                'reuniao-mocidade', 'mocidade-online' => 'mocidade',
+                'culto-jovens-12' => 'jovens12',
+                'ensaio-regional' => 'ensaios',
+                'santa-ceia' => 'santa-ceia',
+                'rco' => 'rco',
+                'rma' => 'rma',
+                'rla' => 'rla',
+                'rlm' => 'rlm',
+                'ra' => 'ra',
+                'rra' => 'rra',
+                'rrp' => 'rrp',
+                'rrm' => 'rrm',
+                'rga' => 'rga',
+                'reuniao' => 'reunioes',
+                'reuniao-organistas' => 'organistas',
+                'reuniao-obra-piedade' => 'obra-piedade',
+                default => null,
+            };
+
+        return $section && isset(self::SECTION_ORDER[$section])
+            ? $section
+            : BaptismListSections::forUnmappedType($slug);
+    }
+
     public function defaultPeriodEndForSection(string $section, Carbon $issueDate): Carbon
     {
         if (in_array($section, self::LONG_PERIOD_SECTIONS, true)) {
@@ -485,31 +517,7 @@ class BaptismListReportBuilder
 
         $items = [];
         foreach ($events as $event) {
-            $slug = $event->eventType?->slug;
-            $section = $event->eventType?->meta['report_section']
-                ?? match ($slug) {
-                    'batismo' => 'batismos',
-                    'reuniao-mocidade', 'mocidade-online' => 'mocidade',
-                    'culto-jovens-12' => 'jovens12',
-                    'ensaio-regional' => 'ensaios',
-                    'santa-ceia' => 'santa-ceia',
-                    'rco' => 'rco',
-                    'rma' => 'rma',
-                    'rla' => 'rla',
-                    'rlm' => 'rlm',
-                    'ra' => 'ra',
-                    'rra' => 'rra',
-                    'rrp' => 'rrp',
-                    'rrm' => 'rrm',
-                    'rga' => 'rga',
-                    'reuniao' => 'reunioes',
-                    'reuniao-organistas' => 'organistas',
-                    'reuniao-obra-piedade' => 'obra-piedade',
-                    default => null,
-                };
-            if (! $section || ! isset(self::SECTION_ORDER[$section])) {
-                $section = BaptismListSections::forUnmappedType($slug);
-            }
+            $section = self::sectionForType($event->eventType);
 
             if (! $this->eventInSectionPeriod($event, $section, $sectionPeriods, $from, $to)) {
                 continue;
@@ -548,7 +556,7 @@ class BaptismListReportBuilder
                         && trim((string) ($preset?->invitation_paragraph ?? '')) !== '',
                     'audience_intro' => $audienceIntro,
                     'month_label' => $event->starts_at?->locale('pt_BR')->isoFormat('MMMM'),
-                    'type_slug' => $slug,
+                    'type_slug' => $event->eventType?->slug,
                     'type_name' => $event->eventType?->name,
                     'type_sort' => $event->eventType?->sort_order,
                     'report_layout' => $layout,

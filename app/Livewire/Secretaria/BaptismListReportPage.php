@@ -9,6 +9,7 @@ use App\Models\RegionalNotice;
 use App\Models\RegionalScheduleChange;
 use App\Models\RegionalSpecialCollection;
 use App\Models\User;
+use App\Services\BaptismListAddedSections;
 use App\Services\BaptismListApprovalRequester;
 use App\Services\BaptismListClosingNote;
 use App\Services\BaptismListDocumentBlocks;
@@ -67,6 +68,10 @@ class BaptismListReportPage extends Component
     public ?string $editingDescriptionKey = null;
 
     public string $sectionDescription = '';
+
+    public string $newSectionTypeId = '';
+
+    public string $newCategoryName = '';
 
     /** Secção que a folha ao lado deve mostrar depois do último ajuste. */
     public ?string $previewFocus = null;
@@ -447,6 +452,50 @@ class BaptismListReportPage extends Component
         }
     }
 
+    public function addTypeSection(BaptismListAddedSections $sections): void
+    {
+        $report = $this->maintainableReport();
+        if (! $report) {
+            return;
+        }
+        $key = $sections->addType($report, (int) $this->newSectionTypeId, auth()->user());
+        $this->afterSectionAdded($report, $key);
+    }
+
+    public function createSectionCategory(BaptismListAddedSections $sections): void
+    {
+        $report = $this->maintainableReport();
+        if (! $report) {
+            return;
+        }
+        $key = $sections->createCategory($report, $this->newCategoryName, auth()->user());
+        $this->newCategoryName = '';
+        $this->afterSectionAdded($report, $key);
+    }
+
+    public function removeAddedSection(string $sectionKey, BaptismListAddedSections $sections): void
+    {
+        $report = $this->maintainableReport();
+        if (! $report) {
+            return;
+        }
+        $title = BaptismListSections::title($sectionKey);
+        $sections->remove($report, $sectionKey, auth()->user());
+        unset($this->sectionFilters[$sectionKey]);
+        $this->dispatch('nexus-toast', message: __('Secção :section removida da lista.', ['section' => $title]), tone: 'success');
+    }
+
+    protected function afterSectionAdded(BaptismListReport $report, string $key): void
+    {
+        $this->newSectionTypeId = '';
+        $this->resetValidation(['newSectionTypeId', 'newCategoryName']);
+        $this->syncSectionFiltersFromReport($report->fresh(['items']));
+        $this->focusPreview($key);
+        $this->dispatch('nexus-toast', message: __('Secção :section adicionada. Os eventos deste tipo marcados para o boletim entram ao atualizar a lista.', [
+            'section' => BaptismListSections::title($key),
+        ]), tone: 'success');
+    }
+
     /**
      * @return list<string>
      */
@@ -761,6 +810,11 @@ class BaptismListReportPage extends Component
                 ->all(),
             'groupableSections' => BaptismListGrouping::sectionKeys($report),
             'canMaintain' => auth()->user()?->canMaintainSecretaria() ?? false,
+            'addableTypes' => $report && (auth()->user()?->canMaintainSecretaria() ?? false)
+                ? app(BaptismListAddedSections::class)->availableTypes($report)
+                : collect(),
+            'addedSections' => BaptismListSections::addedKeys($report),
+            'canCreateCategory' => BaptismListAddedSections::canCreateCategory(auth()->user()),
             'sheetHtml' => $report && ($this->sheetPreview || $this->screen === 'visualizacao')
                 ? BaptismListSheetPreview::html($report)
                 : null,

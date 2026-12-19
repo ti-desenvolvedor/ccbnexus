@@ -248,13 +248,48 @@ class BaptismListSections
             return [];
         }
 
-        return $report->items
+        $fromItems = $report->items
             ->filter(fn (BaptismListReportItem $item) => self::isTypeSection((string) $item->section_key))
             ->sortBy(fn (BaptismListReportItem $item) => [(int) ($item->payload['type_sort'] ?? 9999), (string) $item->section_key])
             ->pluck('section_key')
             ->unique()
             ->values()
             ->all();
+
+        return array_values(array_unique([...$fromItems, ...self::addedKeys($report)]));
+    }
+
+    /**
+     * Secções por tipo adicionadas à mão (aparecem mesmo sem eventos). Mesma regra da ordem:
+     * a cópia da lista; sem cópia, o padrão da regional (só em rascunho).
+     *
+     * @return list<string>
+     */
+    public static function addedKeys(?BaptismListReport $report): array
+    {
+        if (! $report) {
+            return [];
+        }
+        $own = $report->meta['added_sections'] ?? null;
+        if (! is_array($own)) {
+            $own = $report->status === BaptismListReport::STATUS_DRAFT
+                ? self::regionalAdded((int) $report->regional_id)
+                : [];
+        }
+
+        return array_values(array_unique(array_filter($own, fn ($key) => is_string($key) && self::isTypeSection($key))));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function regionalAdded(int $regionalId): array
+    {
+        $stored = Regional::query()->whereKey($regionalId)->value('meta');
+        $stored = is_string($stored) ? json_decode($stored, true) : $stored;
+        $added = is_array($stored) ? ($stored['baptism_list']['added_sections'] ?? null) : null;
+
+        return is_array($added) ? array_values(array_filter($added, 'is_string')) : [];
     }
 
     /**
@@ -262,8 +297,6 @@ class BaptismListSections
      */
     private static function typeNames(): array
     {
-        static $names = null;
-
-        return $names ??= EventType::query()->pluck('name', 'slug')->all();
+        return once(fn () => EventType::query()->pluck('name', 'slug')->all());
     }
 }

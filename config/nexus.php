@@ -96,6 +96,17 @@ return [
     ],
 
     /*
+    | Limpeza diária do storage (nexus:storage-prune). Hospedagem compartilhada
+    | tem cota de disco: uploads temporários, cache vencido, sessões e logs
+    | não podem acumular. O PDF da lista é refeito se for pedido de novo.
+    */
+    'storage_prune' => [
+        'temp_hours' => (int) env('NEXUS_TEMP_RETENTION_HOURS', 24),
+        'pdf_cache_days' => (int) env('NEXUS_PDF_CACHE_RETENTION_DAYS', 30),
+        'log_days' => (int) env('LOG_DAILY_DAYS', 14),
+    ],
+
+    /*
     | Pedido de acesso público: por IP, a partir de captcha_after envios na
     | última hora pede o código da imagem; em max_per_hour recusa.
     */
