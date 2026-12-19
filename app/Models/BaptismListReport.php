@@ -5,12 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 class BaptismListReport extends Model
 {
     use LogsActivity;
+    use SoftDeletes;
 
     public const STATUS_DRAFT = 'draft';
 
@@ -29,6 +31,8 @@ class BaptismListReport extends Model
         'generated_by',
         'generated_at',
         'meta',
+        'deleted_by',
+        'deletion_reason',
     ];
 
     protected $casts = [
@@ -49,6 +53,11 @@ class BaptismListReport extends Model
     public function generator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'generated_by');
+    }
+
+    public function deleter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by');
     }
 
     public function items(): HasMany

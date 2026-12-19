@@ -153,6 +153,15 @@
         @case('chevron-right')
             <path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9.5 6 6 6-6 6" />
             @break
+        @case('chevron-up')
+            <path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 14.5 6-6 6 6" />
+            @break
+        @case('chevron-down')
+            <path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9.5 6 6 6-6" />
+            @break
+        @case('grip')
+            <path stroke-width="2.5" stroke-linecap="round" d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />
+            @break
         @case('clock')
             <circle cx="12" cy="12" r="8" stroke-width="2" />
             <path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 8v4.5l3 1.8" />

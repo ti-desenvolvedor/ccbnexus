@@ -156,7 +156,7 @@
 
     @include('livewire.secretaria.partials.baptism-list-confirm')
 
-    @if ($canMaintain)
+    @if ($canDeleteLists)
         @include('livewire.secretaria.partials.baptism-list-delete-modal')
     @endif
 
@@ -200,7 +200,7 @@
                         <button
                             type="button"
                             wire:click="resetPdfAdjustments"
-                            wire:confirm="{{ __('Voltar tudo ao padrão? Os modelos por secção, as quebras de página e o texto da coleta desta lista voltam ao padrão.') }}"
+                            wire:confirm="{{ __('Voltar tudo ao padrão? A ordem das secções, os modelos por secção, as quebras de página e o texto da coleta desta lista voltam ao padrão.') }}"
                             class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                         >{{ __('Voltar tudo ao padrão') }}</button>
                     @endif
@@ -208,7 +208,28 @@
             </x-nexus.alert>
         @endif
 
-        <div class="space-y-5">
+        @php $canSort = $canMaintain && count($displayBlocks) > 1; @endphp
+        @if ($canSort)
+            <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+                <p class="flex items-start gap-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                    <x-nexus.glyph name="grip" class="mt-0.5 h-4 w-4 text-slate-400" />
+                    {{ __('Arraste uma secção pela pega ou use as setas para mudar a ordem no PDF e no Word. A ordem vale também para as próximas listas desta regional.') }}
+                </p>
+                @if ($sectionOrderCustom)
+                    <button
+                        type="button"
+                        wire:click="resetSectionOrder"
+                        wire:confirm="{{ __('Voltar à ordem padrão? As secções desta lista e das próximas listas da regional voltam à ordem original.') }}"
+                        class="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    >
+                        <x-nexus.glyph name="undo" class="h-4 w-4" />
+                        {{ __('Voltar à ordem padrão') }}
+                    </button>
+                @endif
+            </div>
+        @endif
+
+        <div class="space-y-5" @if ($canSort) x-data x-sort="$wire.sortSections($item, $position)" @endif>
         @foreach ($displayBlocks as $block)
             @php
                 $section = $block['key'];
@@ -228,9 +249,31 @@
                 $showAction = $isRegionalMeetings ? 'showRegionalMeetings' : "showSection('{$section}')";
             @endphp
 
-            <section wire:key="baptism-section-{{ $section }}" class="min-w-0 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
-                <div class="border-b border-black/10 px-4 py-3 text-center dark:border-slate-700 {{ $sectionHidden ? 'bg-slate-100 dark:bg-slate-900' : 'bg-[#B3DDF2]' }}">
-                    <h2 class="text-balance text-sm font-bold leading-snug {{ $sectionHidden ? 'text-slate-600 dark:text-slate-300' : 'text-black' }}">{{ $sectionTitle }}</h2>
+            <section wire:key="baptism-section-{{ $section }}" @if ($canSort) x-sort:item="@js($section)" @endif class="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+                @php
+                    $sortButton = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-700 hover:bg-black/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-200';
+                @endphp
+                <div @class([
+                    'flex items-center gap-1 border-b border-black/10 dark:border-slate-700',
+                    'px-1 py-0.5' => $canSort,
+                    'justify-center px-4 py-3' => ! $canSort,
+                    'bg-slate-100 dark:bg-slate-900' => $sectionHidden,
+                    'bg-[#B3DDF2]' => ! $sectionHidden,
+                ])>
+                    @if ($canSort)
+                        <button type="button" x-sort:handle class="{{ $sortButton }} cursor-grab active:cursor-grabbing" title="{{ __('Arrastar para mudar a ordem') }}" aria-label="{{ __('Arrastar :section', ['section' => $sectionTitle]) }}">
+                            <x-nexus.glyph name="grip" class="h-5 w-5" />
+                        </button>
+                    @endif
+                    <h2 class="min-w-0 flex-1 text-balance text-center text-sm font-bold leading-snug {{ $sectionHidden ? 'text-slate-600 dark:text-slate-300' : 'text-black' }}">{{ $sectionTitle }}</h2>
+                    @if ($canSort)
+                        <button type="button" wire:click="moveSection(@js($section), 'up')" @disabled($loop->first) class="{{ $sortButton }}" title="{{ __('Subir') }}" aria-label="{{ __('Subir :section', ['section' => $sectionTitle]) }}">
+                            <x-nexus.glyph name="chevron-up" class="h-5 w-5" />
+                        </button>
+                        <button type="button" wire:click="moveSection(@js($section), 'down')" @disabled($loop->last) class="{{ $sortButton }}" title="{{ __('Descer') }}" aria-label="{{ __('Descer :section', ['section' => $sectionTitle]) }}">
+                            <x-nexus.glyph name="chevron-down" class="h-5 w-5" />
+                        </button>
+                    @endif
                 </div>
                 <div class="p-4 sm:p-5">
                 @if ($sectionHidden)

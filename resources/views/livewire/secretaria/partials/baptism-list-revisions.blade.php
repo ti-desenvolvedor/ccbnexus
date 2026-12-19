@@ -54,3 +54,36 @@
         </ul>
     @endif
 </section>
+
+@if ($canDeleteLists && $deletedRevisions->isNotEmpty())
+    <section aria-labelledby="deleted-revisions-heading" class="mt-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
+        <div class="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+            <h2 id="deleted-revisions-heading" class="text-sm font-semibold text-slate-900 dark:text-slate-100">Listas excluídas</h2>
+            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Só quem pode excluir listas vê esta área. Restaurar devolve a revisão às versões como estava.</p>
+        </div>
+        <ul class="divide-y divide-slate-200 dark:divide-slate-800">
+            @foreach ($deletedRevisions as $deleted)
+                @php
+                    $deletedLabel = $deleted->issue_date->format('d/m/Y').' · R'.sprintf('%02d', $deleted->revision);
+                @endphp
+                <li wire:key="deleted-revision-{{ $deleted->id }}" class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ $deletedLabel }}</p>
+                        <p class="text-sm text-slate-600 dark:text-slate-300">
+                            Excluída{{ $deleted->deleter ? ' por '.$deleted->deleter->name : '' }} · {{ $deleted->deleted_at->timezone(\App\Services\BaptismListDocumentBlocks::DISPLAY_TIMEZONE)->format('d/m/Y H:i') }}
+                        </p>
+                        @if ($deleted->deletion_reason)
+                            <p class="mt-0.5 text-sm text-slate-600 dark:text-slate-300">Motivo: {{ $deleted->deletion_reason }}</p>
+                        @endif
+                    </div>
+                    <button
+                        type="button"
+                        x-data
+                        x-on:click="$dispatch('baptism-restore-target', @js(['id' => $deleted->id, 'label' => $deletedLabel])); $dispatch('open-modal', 'baptism-restore')"
+                        class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-800 dark:text-primary-300"
+                    >Restaurar</button>
+                </li>
+            @endforeach
+        </ul>
+    </section>
+@endif

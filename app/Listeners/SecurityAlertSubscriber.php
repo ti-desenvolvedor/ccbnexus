@@ -40,8 +40,9 @@ class SecurityAlertSubscriber
         }
 
         $summary = implode("\n", [
-            'Papel alto atribuído: '.$names->implode(', '),
-            'Para: '.$this->describe($event->model),
+            ($names->count() > 1 ? 'Papéis ' : 'Papel ').$names->implode(', ').' atribuído a '.$event->model->name,
+            'Usuário que recebeu: '.$this->describe($event->model),
+            'Papel atribuído: '.$names->implode(', '),
             'Concedido por: '.$this->describe(auth()->user()),
         ]);
 
@@ -49,6 +50,7 @@ class SecurityAlertSubscriber
             'user_id' => $event->model->getKey(),
             'user_name' => $event->model->name,
             'user_email' => $event->model->email,
+            'roles' => $names->implode(', '),
             'by_user_id' => auth()->id(),
             'by_user_email' => auth()->user()?->email,
         ]);
@@ -75,8 +77,8 @@ class SecurityAlertSubscriber
         }
 
         $summary = implode("\n", [
-            'Super-administrador concedido',
-            'Para: '.$this->describe($user),
+            'Super-administrador concedido a '.$user->name,
+            'Usuário que recebeu: '.$this->describe($user),
             'Concedido por: '.$this->describe(auth()->user()),
         ]);
 

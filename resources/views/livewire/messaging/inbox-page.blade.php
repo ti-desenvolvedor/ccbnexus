@@ -55,8 +55,26 @@
                                 <span class="text-xs font-semibold uppercase tracking-wide text-primary-700 dark:text-primary-300">{{ __('Nova') }}</span>
                             @endunless
                         </div>
-                        <h2 class="mt-2 text-base font-semibold text-slate-900 dark:text-slate-100">{{ $item->message->subject }}</h2>
-                        <p class="mt-1 whitespace-pre-line text-sm text-slate-700 dark:text-slate-200">{{ $item->message->body }}</p>
+                        @php $grant = $grants[$item->message->id] ?? null; @endphp
+                        @if ($grant)
+                            <h2 class="mt-2 text-base font-semibold text-slate-900 dark:text-slate-100">{{ $grant['title'] }}</h2>
+                            <dl class="mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+                                <dt class="text-slate-500 dark:text-slate-400">{{ __('Usuário que recebeu') }}</dt>
+                                <dd class="font-medium text-slate-900 dark:text-slate-100">
+                                    {{ $grant['target'] }}
+                                    @if ($grant['canOpen'])
+                                        · <a href="{{ route('users.edit', $grant['targetId']) }}" wire:navigate class="font-semibold text-primary-700 underline dark:text-primary-300">{{ __('Abrir usuário') }}</a>
+                                    @endif
+                                </dd>
+                                <dt class="text-slate-500 dark:text-slate-400">{{ __('Papel atribuído') }}</dt>
+                                <dd class="text-slate-800 dark:text-slate-200">{{ $grant['role'] }}</dd>
+                                <dt class="text-slate-500 dark:text-slate-400">{{ __('Concedido por') }}</dt>
+                                <dd class="text-slate-800 dark:text-slate-200">{{ $grant['grantedBy'] }}</dd>
+                            </dl>
+                        @else
+                            <h2 class="mt-2 text-base font-semibold text-slate-900 dark:text-slate-100">{{ $item->message->subject }}</h2>
+                            <p class="mt-1 whitespace-pre-line text-sm text-slate-700 dark:text-slate-200">{{ $item->message->body }}</p>
+                        @endif
                         <p class="mt-2 text-xs text-slate-500">
                             {{ $item->created_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') }}
                             @if ($item->message->regional?->name)

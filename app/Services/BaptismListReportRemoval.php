@@ -49,7 +49,43 @@ class BaptismListReportRemoval
                 ->log('Lista de batismos excluída');
 
             $locked->disableLogging();
+            $locked->forceFill([
+                'deleted_by' => $user->id,
+                'deletion_reason' => $reason !== '' ? mb_substr($reason, 0, 500) : null,
+            ])->save();
             $locked->delete();
+        });
+    }
+
+    public function restore(BaptismListReport $report, User $user, ?int $activeRegionalId): void
+    {
+        if ($activeRegionalId === null || (int) $activeRegionalId !== (int) $report->regional_id) {
+            throw new AuthorizationException;
+        }
+        if (! $user->can('restore', $report)) {
+            throw new AuthorizationException;
+        }
+
+        DB::transaction(function () use ($report, $user) {
+            $locked = BaptismListReport::onlyTrashed()->whereKey($report->id)->lockForUpdate()->firstOrFail();
+
+            activity()
+                ->performedOn($locked)
+                ->causedBy($user)
+                ->event('restored')
+                ->withProperties([
+                    'regional_id' => $locked->regional_id,
+                    'issue_date' => $locked->issue_date->toDateString(),
+                    'revision' => $locked->revision,
+                    'deleted_by' => $locked->deleted_by,
+                    'deleted_at' => $locked->deleted_at?->toIso8601String(),
+                    'deletion_reason' => $locked->deletion_reason,
+                ])
+                ->log('Lista de batismos restaurada');
+
+            $locked->disableLogging();
+            $locked->restore();
+            $locked->forceFill(['deleted_by' => null, 'deletion_reason' => null])->save();
         });
     }
 }

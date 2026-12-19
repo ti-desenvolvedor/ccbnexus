@@ -19,6 +19,8 @@ use App\Services\BaptismListReportBuilder;
 use App\Services\BaptismListReportConfirmation;
 use App\Services\BaptismListReportRemoval;
 use App\Services\BaptismListSectionModels;
+use App\Services\BaptismListSectionOrder;
+use App\Services\BaptismListSections;
 use App\Services\BaptismListSectionVisibility;
 use App\Services\BaptismListSheetPreview;
 use App\Services\OrganizationalContextService;
@@ -264,7 +266,21 @@ class BaptismListReportPage extends Component
 
         $this->deletion_reason = '';
         $this->dispatch('baptism-deleted');
-        $this->dispatch('nexus-toast', message: __('Lista :label excluída.', ['label' => $label]), tone: 'success');
+        $this->dispatch('nexus-toast', message: __('Lista :label excluída. Pode ser restaurada em Listas excluídas.', ['label' => $label]), tone: 'success');
+    }
+
+    public function restoreReport(int $reportId, BaptismListReportRemoval $removal, OrganizationalContextService $context): void
+    {
+        $report = BaptismListReport::onlyTrashed()->findOrFail($reportId);
+        $this->authorize('restore', $report);
+        abort_unless((int) $report->regional_id === (int) $context->activeRegionalId(), 403);
+
+        $removal->restore($report, auth()->user(), $context->activeRegionalId());
+
+        $this->dispatch('baptism-restored');
+        $this->dispatch('nexus-toast', message: __('Lista :label restaurada.', [
+            'label' => $report->issue_date->format('d/m/Y').' · R'.sprintf('%02d', $report->revision),
+        ]), tone: 'success');
     }
 
     public function generate(BaptismListReportBuilder $builder, OrganizationalContextService $context): void
@@ -376,6 +392,7 @@ class BaptismListReportPage extends Component
     {
         abort_unless(auth()->user()?->canMaintainSecretaria(), 403);
         $item = BaptismListReportItem::query()->findOrFail($itemId);
+        abort_unless($item->report, 404);
         $this->authorizeReport($item->report);
         $item->update(['is_visible' => ! $item->is_visible]);
         $this->focusPreview((string) $item->section_key);
@@ -399,13 +416,52 @@ class BaptismListReportPage extends Component
         }
     }
 
+    public function moveSection(string $sectionKey, string $direction, BaptismListSectionOrder $order): void
+    {
+        $report = $this->maintainableReport();
+        if ($report) {
+            $order->move($report, $sectionKey, $direction, auth()->user(), $this->shownBlockKeys($report));
+            $this->focusPreview($sectionKey);
+            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($sectionKey, $report).': '.($direction === 'up'
+                ? __('subiu uma posição.')
+                : __('desceu uma posição.')), tone: 'success');
+        }
+    }
+
+    public function sortSections(string $sectionKey, int $position, BaptismListSectionOrder $order): void
+    {
+        $report = $this->maintainableReport();
+        if ($report) {
+            $order->place($report, $sectionKey, $position, $this->shownBlockKeys($report), auth()->user());
+            $this->focusPreview($sectionKey);
+            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($sectionKey, $report).': '.__('nova posição salva.'), tone: 'success');
+        }
+    }
+
+    public function resetSectionOrder(BaptismListSectionOrder $order): void
+    {
+        $report = $this->maintainableReport();
+        if ($report) {
+            $order->reset($report, auth()->user());
+            $this->dispatch('nexus-toast', message: __('Ordem das secções voltou ao padrão.'), tone: 'success');
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function shownBlockKeys(BaptismListReport $report): array
+    {
+        return array_column($this->buildDisplayBlocks($this->groupedAllSections($report), $report), 'key');
+    }
+
     public function setPageBreak(string $sectionKey, string $mode, BaptismListPageBreaks $breaks): void
     {
         $report = $this->maintainableReport();
         if ($report) {
             $breaks->set($report, $sectionKey, $mode);
             $this->focusPreview($sectionKey);
-            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($sectionKey).': '.match ($mode) {
+            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($sectionKey, $report).': '.match ($mode) {
                 BaptismListPageBreaks::PAGE => __('começa numa nova página.'),
                 BaptismListPageBreaks::COLUMN => __('começa numa nova coluna.'),
                 default => __('quebra automática.'),
@@ -419,7 +475,7 @@ class BaptismListReportPage extends Component
         if ($report) {
             $grouping->set($report, $sectionKey, $mode, auth()->user());
             $this->focusPreview($sectionKey);
-            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($sectionKey).': '.($mode === BaptismListGrouping::GROUPED
+            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($sectionKey, $report).': '.($mode === BaptismListGrouping::GROUPED
                 ? __('agrupado no PDF e no Word.')
                 : __('desagrupado no PDF e no Word.')), tone: 'success');
         }
@@ -431,7 +487,7 @@ class BaptismListReportPage extends Component
         if ($report) {
             $models->setModel($report, $sectionKey, $model, auth()->user());
             $this->focusPreview($sectionKey);
-            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($sectionKey).': '.__(BaptismListSectionModels::label($model)).'.', tone: 'success');
+            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($sectionKey, $report).': '.__(BaptismListSectionModels::label($model)).'.', tone: 'success');
         }
     }
 
@@ -441,7 +497,7 @@ class BaptismListReportPage extends Component
         if ($report) {
             $models->setMarking($report, $sectionKey, $marking, auth()->user());
             $this->focusPreview($sectionKey);
-            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($sectionKey).': '.($marking
+            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($sectionKey, $report).': '.($marking
                 ? __('coluna de marcação visível.')
                 : __('coluna de marcação oculta.')), tone: 'success');
         }
@@ -450,7 +506,7 @@ class BaptismListReportPage extends Component
     public function editSectionDescription(string $sectionKey): void
     {
         $report = $this->maintainableReport();
-        if ($report && in_array($sectionKey, BaptismListSectionModels::sectionKeys(), true)) {
+        if ($report && BaptismListSectionModels::accepts($sectionKey)) {
             $items = $report->items->where('section_key', $sectionKey)->where('is_visible', true);
             $this->sectionDescription = (string) BaptismListSectionModels::description($report, $sectionKey, $items);
             $this->editingDescriptionKey = $sectionKey;
@@ -475,7 +531,7 @@ class BaptismListReportPage extends Component
             $models->setDescription($report, $key, $text, auth()->user());
             $this->focusPreview($key);
             $this->editingDescriptionKey = null;
-            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($key).': '.__('descrição salva.'), tone: 'success');
+            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($key, $report).': '.__('descrição salva.'), tone: 'success');
         }
     }
 
@@ -587,6 +643,21 @@ class BaptismListReportPage extends Component
         $generateTarget = $issueDay
             ? $revisions->first(fn (BaptismListReport $r) => $r->issue_date->toDateString() === $issueDay)
             : null;
+        $lastRevisionNumber = ($regionalId && $issueDay)
+            ? BaptismListReport::withTrashed()
+                ->where('regional_id', $regionalId)
+                ->whereDate('issue_date', $issueDay)
+                ->max('revision')
+            : null;
+        $canDeleteLists = $regionalId
+            && (auth()->user()?->isSuperAdmin() || auth()->user()?->can(\App\Policies\BaptismListReportPolicy::PERMISSION_DELETE));
+        $deletedRevisions = $canDeleteLists
+            ? BaptismListReport::onlyTrashed()
+                ->where('regional_id', $regionalId)
+                ->with('deleter:id,name')
+                ->orderByDesc('deleted_at')
+                ->get()
+            : collect();
         $pendingItems = $report
             ? $report->items->filter(fn (BaptismListReportItem $item) => ($item->payload['status'] ?? null) === 'pending_approval')->values()
             : collect();
@@ -650,6 +721,9 @@ class BaptismListReportPage extends Component
             'report' => $report,
             'revisions' => $revisions,
             'generateTarget' => $generateTarget,
+            'nextRevisionNumber' => $lastRevisionNumber === null ? 0 : (int) $lastRevisionNumber + 1,
+            'canDeleteLists' => (bool) $canDeleteLists,
+            'deletedRevisions' => $deletedRevisions,
             'issueDateLabel' => $issueDay ? Carbon::parse($issueDay)->format('d/m/Y') : '',
             'pendingItems' => $pendingItems,
             'checks' => $report?->checks ?? collect(),
@@ -671,7 +745,7 @@ class BaptismListReportPage extends Component
                 ? Regional::query()->find($context->activeRegionalId())
                 : null,
             'hiddenCount' => $report ? $report->items()->where('is_visible', false)->count() : 0,
-            'sectionTitles' => BaptismListReportBuilder::SECTION_TITLES,
+            'sectionTitles' => BaptismListSections::titles($report),
             'longSections' => BaptismListReportBuilder::LONG_PERIOD_SECTIONS,
             'introListSections' => BaptismListReportBuilder::INTRO_LIST_MEETING_SECTIONS,
             'textSections' => BaptismListReportBuilder::TEXT_SECTIONS,
@@ -681,10 +755,11 @@ class BaptismListReportPage extends Component
             'closingNoteCustom' => BaptismListClosingNote::isCustom($report),
             'groupedSections' => BaptismListGrouping::sections($report),
             'pdfAdjustments' => BaptismListPdfAdjustments::summary($report),
-            'sectionModels' => collect(BaptismListSectionModels::sectionKeys())
+            'sectionOrderCustom' => BaptismListSections::isCustom($report),
+            'sectionModels' => collect(BaptismListSectionModels::sectionKeys($report))
                 ->mapWithKeys(fn (string $key) => [$key => BaptismListSectionModels::config($report, $key)])
                 ->all(),
-            'groupableSections' => BaptismListGrouping::sectionKeys(),
+            'groupableSections' => BaptismListGrouping::sectionKeys($report),
             'canMaintain' => auth()->user()?->canMaintainSecretaria() ?? false,
             'sheetHtml' => $report && ($this->sheetPreview || $this->screen === 'visualizacao')
                 ? BaptismListSheetPreview::html($report)
@@ -772,17 +847,12 @@ class BaptismListReportPage extends Component
     protected function buildDisplayBlocks(array $grouped, BaptismListReport $report): array
     {
         $blocks = [];
-        $narrativeAdded = false;
         $hiddenSections = BaptismListSectionVisibility::hiddenSections($report);
         $isHidden = static fn (Collection $items, array $keys): bool => $items->where('is_visible', true)->isEmpty()
             && ($items->isNotEmpty() || array_diff($keys, $hiddenSections) === []);
 
-        foreach (array_keys(BaptismListReportBuilder::SECTION_ORDER) as $key) {
-            if (in_array($key, BaptismListReportBuilder::regionalBlockSectionKeys(), true)) {
-                if ($narrativeAdded) {
-                    continue;
-                }
-                $narrativeAdded = true;
+        foreach (BaptismListSections::blocks($report) as $key) {
+            if ($key === BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY) {
                 $items = collect();
                 foreach (BaptismListReportBuilder::regionalBlockSectionKeys() as $nk) {
                     if (isset($grouped[$nk])) {
@@ -850,7 +920,15 @@ class BaptismListReportPage extends Component
         $stored = is_array($report->meta['section_periods'] ?? null)
             ? $report->meta['section_periods']
             : [];
-        $this->sectionFilters = array_replace($defaults, $stored);
+        $filters = array_replace($defaults, $stored);
+        $builder = app(BaptismListReportBuilder::class);
+        foreach (BaptismListSections::typeKeys($report) as $key) {
+            $filters[$key] ??= [
+                'from' => $report->issue_date->toDateString(),
+                'to' => $builder->defaultPeriodEndForSection($key, $report->issue_date->copy())->toDateString(),
+            ];
+        }
+        $this->sectionFilters = $filters;
     }
 
     protected function currentReport(): ?BaptismListReport
@@ -880,7 +958,7 @@ class BaptismListReportPage extends Component
     {
         $grouped = $report->items->groupBy('section_key');
         $ordered = [];
-        foreach (array_keys(BaptismListReportBuilder::SECTION_ORDER) as $key) {
+        foreach (BaptismListSections::sectionKeys($report) as $key) {
             if ($grouped->has($key)) {
                 $ordered[$key] = $grouped->get($key);
             }

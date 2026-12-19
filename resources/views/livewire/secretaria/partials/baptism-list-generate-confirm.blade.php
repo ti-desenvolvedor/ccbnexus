@@ -7,7 +7,7 @@
 
     $target = $generateTarget ?? null;
     $targetRevision = $target ? sprintf('%02d', (int) $target->revision) : null;
-    $nextRevision = $target ? sprintf('%02d', (int) $target->revision + 1) : '00';
+    $nextRevision = sprintf('%02d', (int) ($nextRevisionNumber ?? 0));
     $targetChecks = (int) ($target->checks_count ?? 0);
     $targetReady = $target && $target->status === \App\Models\BaptismListReport::STATUS_READY;
     $targetIsOpen = $target && $report && (int) $target->id === (int) $report->id;
@@ -20,7 +20,7 @@
     $notOpenNote = $target && ! $targetIsOpen
         ? __('Esta não é a revisão aberta agora: a lista de :date muda, não a que está na tela.', ['date' => $issueDateLabel])
         : null;
-    $newListNote = __('Ainda não há lista em :date. É criada a revisão R00; as listas de outras datas não mudam.', ['date' => $issueDateLabel]);
+    $newListNote = __('Ainda não há lista em :date. É criada a revisão R:rev; as listas de outras datas não mudam.', ['date' => $issueDateLabel, 'rev' => $nextRevision]);
 
     $btnCancel = 'inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100';
     $btnPrimary = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-primary-600 px-4 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500';

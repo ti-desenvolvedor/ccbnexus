@@ -86,6 +86,10 @@ class BaptismListReportConfirmation
                 'approved_by' => $user->id,
                 'approved_at' => now()->toIso8601String(),
             ];
+            $order = BaptismListSections::storedOrder($locked);
+            if (! isset($meta['section_order']) && $order !== []) {
+                $meta['section_order'] = $order;
+            }
 
             $locked->update([
                 'status' => BaptismListReport::STATUS_READY,

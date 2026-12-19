@@ -64,15 +64,18 @@ class SecurityAlertsTest extends TestCase
 
         foreach (['high_role_granted', 'super_admin_granted'] as $type) {
             Mail::assertSent(SecurityAlertMail::class, fn (SecurityAlertMail $mail) => $mail->type === $type
-                && str_contains($mail->summary, 'Para: Bruno Alvo <bruno@example.com>')
+                && str_contains($mail->summary, 'Usuário que recebeu: Bruno Alvo <bruno@example.com>')
                 && str_contains($mail->summary, 'Concedido por: Ana Admin <ana@example.com>')
                 && $mail->context['by_user_email'] === 'ana@example.com');
         }
 
         $messages = SystemMessage::query()->where('kind', SystemMessage::KIND_ALERT)->get();
         $high = $messages->firstWhere('meta.type', 'high_role_granted');
-        $this->assertSame('Alerta de segurança: Papel alto atribuído: Administrador', $high->subject);
-        $this->assertStringContainsString('Para: Bruno Alvo <bruno@example.com>', $high->body);
+        $this->assertSame('Alerta de segurança: Papel Administrador atribuído a Bruno Alvo', $high->subject);
+        $this->assertSame('Administrador', $high->meta['context']['roles']);
+        $this->assertStringContainsString('Usuário que recebeu: Bruno Alvo <bruno@example.com>', $high->body);
+        $super = $messages->where('meta.type', 'super_admin_granted')->firstWhere('meta.context.user_id', $target->id);
+        $this->assertSame('Alerta de segurança: Super-administrador concedido a Bruno Alvo', $super->subject);
         $this->assertStringContainsString('Concedido por: Ana Admin', $high->body);
         $this->assertStringNotContainsString('high_role_granted', $high->subject);
     }
@@ -82,7 +85,7 @@ class SecurityAlertsTest extends TestCase
         $user = User::factory()->create(['name' => 'Carla Seed']);
         $user->forceFill(['is_super_admin' => true])->save();
 
-        Mail::assertSent(SecurityAlertMail::class, fn (SecurityAlertMail $mail) => str_contains($mail->summary, 'Para: Carla Seed')
+        Mail::assertSent(SecurityAlertMail::class, fn (SecurityAlertMail $mail) => str_contains($mail->summary, 'Usuário que recebeu: Carla Seed')
             && str_contains($mail->summary, 'Concedido por: sistema'));
     }
 

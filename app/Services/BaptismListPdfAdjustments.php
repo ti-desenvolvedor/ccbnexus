@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\BaptismListReport;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Ajustes manuais do PDF/Word desta lista (agrupamento e modelo por secção, quebras e texto da coleta).
@@ -17,29 +18,30 @@ class BaptismListPdfAdjustments
     {
         $lines = [];
 
+        if (BaptismListSections::isCustom($report)) {
+            $lines[] = 'Ordem das secções personalizada';
+        }
+
         foreach (BaptismListGrouping::layouts($report) as $key => $mode) {
-            $default = in_array($key, BaptismListGrouping::DEFAULT_GROUPED, true)
-                ? BaptismListGrouping::GROUPED
-                : BaptismListGrouping::STANDARD;
-            if ($mode !== $default) {
-                $lines[] = self::title($key).': '.($mode === BaptismListGrouping::GROUPED ? 'agrupado' : 'desagrupado');
+            if ($mode !== BaptismListGrouping::defaultMode($key)) {
+                $lines[] = self::title($key, $report).': '.($mode === BaptismListGrouping::GROUPED ? 'agrupado' : 'desagrupado');
             }
         }
 
         foreach (BaptismListSectionModels::overrides($report) as $key => $values) {
             if (isset($values['model'])) {
-                $lines[] = self::title($key).': '.BaptismListSectionModels::label($values['model']);
+                $lines[] = self::title($key, $report).': '.BaptismListSectionModels::label($values['model']);
             }
             if (isset($values['marking'])) {
-                $lines[] = self::title($key).': '.($values['marking'] ? 'com marcação' : 'sem marcação');
+                $lines[] = self::title($key, $report).': '.($values['marking'] ? 'com marcação' : 'sem marcação');
             }
             if (isset($values['description'])) {
-                $lines[] = self::title($key).': descrição editada';
+                $lines[] = self::title($key, $report).': descrição editada';
             }
         }
 
         foreach (BaptismListPageBreaks::breaks($report) as $key => $mode) {
-            $lines[] = self::title($key).': '.($mode === BaptismListPageBreaks::PAGE ? 'começa numa nova página' : 'começa numa nova coluna');
+            $lines[] = self::title($key, $report).': '.($mode === BaptismListPageBreaks::PAGE ? 'começa numa nova página' : 'começa numa nova coluna');
         }
 
         if (BaptismListClosingNote::isCustom($report)) {
@@ -56,9 +58,12 @@ class BaptismListPdfAdjustments
             return;
         }
 
-        $meta = $report->meta ?? [];
-        unset($meta['section_layouts'], $meta['grouped_sections'], $meta['section_models'], $meta['page_breaks'], $meta['closing_note']);
-        $report->update(['meta' => $meta]);
+        DB::transaction(function () use ($report) {
+            $meta = $report->meta ?? [];
+            unset($meta['section_layouts'], $meta['grouped_sections'], $meta['section_models'], $meta['page_breaks'], $meta['closing_note'], $meta['section_order']);
+            $report->update(['meta' => $meta]);
+            BaptismListSectionOrder::forgetRegionalDefault((int) $report->regional_id);
+        });
 
         activity()
             ->performedOn($report)
@@ -68,12 +73,8 @@ class BaptismListPdfAdjustments
             ->log('Ajustes do PDF da lista de batismos voltaram ao padrão');
     }
 
-    public static function title(string $key): string
+    public static function title(string $key, ?BaptismListReport $report = null): string
     {
-        if ($key === BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY) {
-            return 'Reuniões Regionais';
-        }
-
-        return BaptismListReportBuilder::SECTION_TITLES[$key] ?? $key;
+        return BaptismListSections::title($key, $report?->items->where('section_key', $key));
     }
 }

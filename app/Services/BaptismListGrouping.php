@@ -28,7 +28,7 @@ class BaptismListGrouping
 
     public function set(BaptismListReport $report, string $sectionKey, string $mode, User $user): void
     {
-        if (! in_array($sectionKey, self::sectionKeys(), true) || ! in_array($mode, self::MODES, true)) {
+        if (! self::accepts($sectionKey) || ! in_array($mode, self::MODES, true)) {
             throw ValidationException::withMessages(['layout' => 'Modelo de secção inválido.']);
         }
 
@@ -79,13 +79,24 @@ class BaptismListGrouping
             }
         }
 
-        return array_intersect_key($layouts, array_flip(self::sectionKeys()));
+        return array_filter($layouts, fn (string $key) => self::accepts($key), ARRAY_FILTER_USE_KEY);
     }
 
     public static function mode(?BaptismListReport $report, string $sectionKey): string
     {
-        return self::layouts($report)[$sectionKey]
-            ?? (in_array($sectionKey, self::DEFAULT_GROUPED, true) ? self::GROUPED : self::STANDARD);
+        return self::layouts($report)[$sectionKey] ?? self::defaultMode($sectionKey);
+    }
+
+    public static function defaultMode(string $sectionKey): string
+    {
+        return in_array($sectionKey, self::DEFAULT_GROUPED, true) || BaptismListSections::isTypeSection($sectionKey)
+            ? self::GROUPED
+            : self::STANDARD;
+    }
+
+    public static function accepts(string $sectionKey): bool
+    {
+        return in_array($sectionKey, self::sectionKeys(), true) || BaptismListSections::isTypeSection($sectionKey);
     }
 
     public static function grouped(?BaptismListReport $report, string $sectionKey): bool
@@ -100,20 +111,21 @@ class BaptismListGrouping
      */
     public static function sections(?BaptismListReport $report): array
     {
-        return array_values(array_filter(self::sectionKeys(), fn (string $key) => self::grouped($report, $key)));
+        return array_values(array_filter(self::sectionKeys($report), fn (string $key) => self::grouped($report, $key)));
     }
 
     /**
-     * Secções com tabela de datas, mais o bloco das reuniões regionais.
+     * Secções com tabela de datas, mais o bloco das reuniões regionais e as secções por tipo da lista.
      *
      * @return list<string>
      */
-    public static function sectionKeys(): array
+    public static function sectionKeys(?BaptismListReport $report = null): array
     {
         return array_values(array_merge(
             BaptismListReportBuilder::LIST_SECTIONS,
             BaptismListReportBuilder::INTRO_LIST_MEETING_SECTIONS,
             [BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY],
+            BaptismListSections::typeKeys($report),
         ));
     }
 }

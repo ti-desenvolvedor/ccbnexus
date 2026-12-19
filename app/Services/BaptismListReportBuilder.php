@@ -303,10 +303,17 @@ class BaptismListReportBuilder
                 ->orderByDesc('revision')
                 ->first();
 
+            // Revisões na lixeira mantêm o número (índice único), para poderem ser restauradas.
+            $lastNumber = BaptismListReport::withTrashed()
+                ->where('regional_id', $regionalId)
+                ->whereDate('issue_date', $issue)
+                ->max('revision');
+            $nextNumber = $lastNumber === null ? 0 : (int) $lastNumber + 1;
+
             $revision = 0;
             $hiddenSections = BaptismListSectionVisibility::hiddenSections($existing);
             if ($existing && $bumpRevision) {
-                $revision = (int) $existing->revision + 1;
+                $revision = $nextNumber;
                 $resolvedPeriods = $this->normalizeSectionPeriods($sectionPeriods ?? $defaults, $defaults);
                 $visibilityMap = $this->visibilityMap($existing);
                 $report = BaptismListReport::query()->create([
@@ -329,7 +336,7 @@ class BaptismListReportBuilder
                         ? ['section_layouts' => BaptismListGrouping::layouts($existing)]
                         : []) + (BaptismListSectionModels::overrides($existing) !== []
                         ? ['section_models' => BaptismListSectionModels::overrides($existing)]
-                        : []),
+                        : []) + $this->regionalOrderMeta($regionalId),
                 ]);
             } elseif ($existing) {
                 $report = $existing;
@@ -348,6 +355,10 @@ class BaptismListReportBuilder
                 $nextStatus = $report->status === BaptismListReport::STATUS_ARCHIVED
                     ? BaptismListReport::STATUS_ARCHIVED
                     : BaptismListReport::STATUS_DRAFT;
+                if ($nextStatus === BaptismListReport::STATUS_DRAFT) {
+                    unset($meta['section_order']);
+                    $meta += $this->regionalOrderMeta($regionalId);
+                }
                 $report->update([
                     'period_start' => $periodStart,
                     'period_end' => $periodEnd,
@@ -364,12 +375,12 @@ class BaptismListReportBuilder
                     'issue_date' => $issue,
                     'period_start' => $periodStart,
                     'period_end' => $periodEnd,
-                    'revision' => 0,
+                    'revision' => $nextNumber,
                     'edition_at' => now(),
                     'status' => BaptismListReport::STATUS_DRAFT,
                     'generated_by' => $user->id,
                     'generated_at' => now(),
-                    'meta' => ['section_periods' => $resolvedPeriods],
+                    'meta' => ['section_periods' => $resolvedPeriods] + $this->regionalOrderMeta($regionalId),
                 ]);
                 $visibilityMap = [];
             }
@@ -432,6 +443,16 @@ class BaptismListReportBuilder
     }
 
     /**
+     * @return array{section_order?: list<string>}
+     */
+    protected function regionalOrderMeta(int $regionalId): array
+    {
+        $order = BaptismListSections::regionalDefault($regionalId);
+
+        return $order ? ['section_order' => $order] : [];
+    }
+
+    /**
      * @return array<string, bool>
      */
     protected function visibilityMap(BaptismListReport $report): array
@@ -487,7 +508,7 @@ class BaptismListReportBuilder
                     default => null,
                 };
             if (! $section || ! isset(self::SECTION_ORDER[$section])) {
-                $section = 'reunioes';
+                $section = BaptismListSections::forUnmappedType($slug);
             }
 
             if (! $this->eventInSectionPeriod($event, $section, $sectionPeriods, $from, $to)) {
@@ -528,6 +549,8 @@ class BaptismListReportBuilder
                     'audience_intro' => $audienceIntro,
                     'month_label' => $event->starts_at?->locale('pt_BR')->isoFormat('MMMM'),
                     'type_slug' => $slug,
+                    'type_name' => $event->eventType?->name,
+                    'type_sort' => $event->eventType?->sort_order,
                     'report_layout' => $layout,
                     'status' => $event->effectiveStatus(),
                 ],
@@ -681,11 +704,16 @@ class BaptismListReportBuilder
     {
         $out = $defaults;
         foreach ($input as $section => $range) {
-            if (! isset($defaults[$section]) || ! is_array($range)) {
+            $section = (string) $section;
+            $known = isset($defaults[$section]);
+            if ((! $known && ! BaptismListSections::isTypeSection($section)) || ! is_array($range)) {
                 continue;
             }
-            $from = $range['from'] ?? $defaults[$section]['from'];
-            $to = $range['to'] ?? $defaults[$section]['to'];
+            $from = $range['from'] ?? ($known ? $defaults[$section]['from'] : null);
+            $to = $range['to'] ?? ($known ? $defaults[$section]['to'] : null);
+            if ($from === null || $to === null) {
+                continue;
+            }
             try {
                 $fromC = Carbon::parse($from)->startOfDay();
                 $toC = Carbon::parse($to)->startOfDay();
@@ -725,9 +753,11 @@ class BaptismListReportBuilder
         $from = isset($sectionPeriods[$periodKey]['from'])
             ? Carbon::parse($sectionPeriods[$periodKey]['from'])->startOfDay()
             : $fallbackFrom->copy()->startOfDay();
-        $to = isset($sectionPeriods[$periodKey]['to'])
-            ? Carbon::parse($sectionPeriods[$periodKey]['to'])->endOfDay()
-            : $fallbackTo->copy()->endOfDay();
+        $to = match (true) {
+            isset($sectionPeriods[$periodKey]['to']) => Carbon::parse($sectionPeriods[$periodKey]['to'])->endOfDay(),
+            BaptismListSections::isTypeSection($section) => $this->defaultPeriodEndForSection($section, $fallbackFrom)->endOfDay(),
+            default => $fallbackTo->copy()->endOfDay(),
+        };
 
         return $event->starts_at->betweenIncluded($from, $to);
     }

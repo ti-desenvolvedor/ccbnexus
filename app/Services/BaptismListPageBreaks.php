@@ -20,7 +20,7 @@ class BaptismListPageBreaks
 
     public function set(BaptismListReport $report, string $sectionKey, string $mode): void
     {
-        if (! in_array($sectionKey, self::sectionKeys(), true) || ! in_array($mode, self::MODES, true)) {
+        if (! self::accepts($sectionKey) || ! in_array($mode, self::MODES, true)) {
             throw ValidationException::withMessages(['page_break' => 'Quebra de página inválida.']);
         }
 
@@ -49,10 +49,15 @@ class BaptismListPageBreaks
         return array_filter(
             $stored,
             fn ($mode, $key) => is_string($key)
-                && in_array($key, self::sectionKeys(), true)
+                && self::accepts($key)
                 && in_array($mode, [self::COLUMN, self::PAGE], true),
             ARRAY_FILTER_USE_BOTH,
         );
+    }
+
+    public static function accepts(string $sectionKey): bool
+    {
+        return in_array($sectionKey, self::sectionKeys(), true) || BaptismListSections::isTypeSection($sectionKey);
     }
 
     /**

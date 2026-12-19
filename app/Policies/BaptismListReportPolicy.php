@@ -54,12 +54,23 @@ class BaptismListReportPolicy
         return $this->approve($user, $report);
     }
 
+    public const PERMISSION_DELETE = 'excluir_lista_batismos';
+
     public function delete(User $user, BaptismListReport $report): bool
     {
-        if (! $user->canMaintainSecretaria()) {
+        if (! $user->isSuperAdmin() && ! $user->can(self::PERMISSION_DELETE)) {
             return false;
         }
 
         return $this->view($user, $report);
+    }
+
+    public function restore(User $user, BaptismListReport $report): bool
+    {
+        if (! $report->trashed()) {
+            return false;
+        }
+
+        return $this->delete($user, $report);
     }
 }

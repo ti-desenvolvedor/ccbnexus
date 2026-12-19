@@ -1031,9 +1031,10 @@ class BaptismListReportTest extends TestCase
         Carbon::setTestNow();
     }
 
-    public function test_maintainer_deletes_a_revision_and_the_page_opens_the_previous_one(): void
+    public function test_user_with_delete_permission_soft_deletes_a_revision_and_the_page_opens_the_previous_one(): void
     {
         [$regional, $user, $first] = $this->draftBulletin();
+        $user->givePermissionTo('excluir_lista_batismos');
         $second = app(BaptismListReportBuilder::class)->generateOrSync(
             $regional->id,
             Carbon::parse('2026-10-15'),
@@ -1048,19 +1049,23 @@ class BaptismListReportTest extends TestCase
             ->test(BaptismListReportPage::class)
             ->assertSet('reportId', $second->id)
             ->assertSeeHtml('aria-labelledby="baptism-delete-title"')
-            ->assertSee('não dá para desfazer')
+            ->assertSee('Um administrador pode restaurá-la depois')
             ->call('setScreen', 'versoes')
             ->assertSee('Excluir a lista 15/10/2026 R01')
             ->assertSeeHtml('$dispatch(\'open-modal\', \'baptism-delete\')')
+            ->assertDontSeeHtml('id="deleted-revisions-heading"')
             ->call('deleteReport', $second->id)
             ->assertHasNoErrors()
             ->assertDispatched('baptism-deleted')
             ->assertSet('reportId', $first->id)
-            ->assertDontSee('Excluir a lista 15/10/2026 R01');
+            ->assertDontSee('Excluir a lista 15/10/2026 R01')
+            ->assertSeeHtml('id="deleted-revisions-heading"')
+            ->assertSeeHtml('baptism-restore-target');
 
-        $this->assertDatabaseMissing('baptism_list_reports', ['id' => $second->id]);
-        $this->assertDatabaseMissing('baptism_list_report_items', ['baptism_list_report_id' => $second->id]);
-        $this->assertDatabaseHas('baptism_list_reports', ['id' => $first->id]);
+        $this->assertSoftDeleted('baptism_list_reports', ['id' => $second->id, 'deleted_by' => $user->id]);
+        $this->assertDatabaseHas('baptism_list_report_items', ['baptism_list_report_id' => $second->id]);
+        $this->assertNotSoftDeleted('baptism_list_reports', ['id' => $first->id]);
+        $this->actingAs($user)->get(route('secretaria.baptism-list.pdf', $second->id))->assertNotFound();
         $this->assertDatabaseHas('activity_log', [
             'subject_type' => BaptismListReport::class,
             'subject_id' => $second->id,
@@ -1073,6 +1078,7 @@ class BaptismListReportTest extends TestCase
     public function test_validated_list_needs_a_reason_to_be_deleted(): void
     {
         [$regional, $user, $report] = $this->draftBulletin();
+        $user->givePermissionTo('excluir_lista_batismos');
         $confirmation = app(BaptismListReportConfirmation::class);
         $confirmation->check($report, $user, $regional->id);
         $confirmation->approve($report->fresh(), $user, $regional->id);
@@ -1092,8 +1098,11 @@ class BaptismListReportTest extends TestCase
             ->assertHasNoErrors()
             ->assertSet('reportId', null);
 
-        $this->assertDatabaseMissing('baptism_list_reports', ['id' => $report->id]);
-        $this->assertDatabaseMissing('baptism_list_report_checks', ['baptism_list_report_id' => $report->id]);
+        $this->assertSoftDeleted('baptism_list_reports', [
+            'id' => $report->id,
+            'deletion_reason' => 'Lista gerada com a data de emissão errada.',
+        ]);
+        $this->assertDatabaseHas('baptism_list_report_checks', ['baptism_list_report_id' => $report->id]);
         $log = \Spatie\Activitylog\Models\Activity::query()
             ->where('subject_type', BaptismListReport::class)
             ->where('subject_id', $report->id)
@@ -1103,10 +1112,18 @@ class BaptismListReportTest extends TestCase
         $this->assertSame(BaptismListReport::STATUS_READY, $log->properties['status']);
     }
 
-    public function test_delete_refuses_read_only_users_and_another_regional(): void
+    public function test_delete_refuses_users_without_the_permission_and_another_regional(): void
     {
         [$regional, $user, $report] = $this->draftBulletin();
         session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)
+            ->test(BaptismListReportPage::class)
+            ->call('setScreen', 'versoes')
+            ->assertDontSeeHtml('baptism-delete')
+            ->assertDontSeeHtml('id="deleted-revisions-heading"')
+            ->call('deleteReport', $report->id)
+            ->assertForbidden();
 
         $reader = User::factory()->create(['regional_id' => $regional->id]);
         $reader->givePermissionTo('visualizar_relatorios');
@@ -1123,20 +1140,64 @@ class BaptismListReportTest extends TestCase
             'is_active' => true,
         ]);
         $neighbor = User::factory()->create(['regional_id' => $other->id]);
-        $neighbor->givePermissionTo(['editar_evento', 'visualizar_relatorios']);
+        $neighbor->givePermissionTo(['editar_evento', 'visualizar_relatorios', 'excluir_lista_batismos']);
         session(['nexus.active_regional_id' => $other->id]);
         Livewire::actingAs($neighbor)
             ->test(BaptismListReportPage::class)
             ->call('deleteReport', $report->id)
             ->assertForbidden();
 
+        $user->givePermissionTo('excluir_lista_batismos');
         try {
             app(\App\Services\BaptismListReportRemoval::class)->delete($report, $user, '', $other->id);
             $this->fail('A exclusão cruzou a regional ativa.');
         } catch (AuthorizationException) {
         }
 
-        $this->assertDatabaseHas('baptism_list_reports', ['id' => $report->id]);
+        $this->assertNotSoftDeleted('baptism_list_reports', ['id' => $report->id]);
+    }
+
+    public function test_deleted_revision_can_be_restored_only_with_the_permission(): void
+    {
+        [$regional, $user, $report] = $this->draftBulletin();
+        $admin = User::factory()->create(['regional_id' => $regional->id]);
+        $admin->givePermissionTo(['editar_evento', 'visualizar_relatorios', 'excluir_lista_batismos']);
+        $removal = app(\App\Services\BaptismListReportRemoval::class);
+        app(BaptismListReportConfirmation::class)->check($report, $user, $regional->id);
+        $removal->delete($report, $admin, '', $regional->id);
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        $regenerated = app(BaptismListReportBuilder::class)->generateOrSync($regional->id, Carbon::parse('2026-10-15'), $user);
+        $this->assertNotSame($report->id, $regenerated->id);
+        $this->assertSame(1, $regenerated->revision);
+
+        Livewire::actingAs($user)
+            ->test(BaptismListReportPage::class)
+            ->call('setScreen', 'versoes')
+            ->assertDontSeeHtml('id="deleted-revisions-heading"')
+            ->call('restoreReport', $report->id)
+            ->assertForbidden();
+        $this->assertSoftDeleted('baptism_list_reports', ['id' => $report->id]);
+
+        Livewire::actingAs($admin)
+            ->test(BaptismListReportPage::class)
+            ->call('setScreen', 'versoes')
+            ->assertSeeHtml('id="deleted-revisions-heading"')
+            ->assertSee('Excluída por '.$admin->name)
+            ->call('restoreReport', $report->id)
+            ->assertDispatched('baptism-restored')
+            ->assertDontSeeHtml('id="deleted-revisions-heading"')
+            ->assertSee('15/10/2026 · R00');
+
+        $restored = BaptismListReport::query()->findOrFail($report->id);
+        $this->assertNull($restored->deleted_by);
+        $this->assertSame(1, $restored->checks()->count());
+        $this->assertDatabaseHas('activity_log', [
+            'subject_type' => BaptismListReport::class,
+            'subject_id' => $report->id,
+            'event' => 'restored',
+            'causer_id' => $admin->id,
+        ]);
     }
 
     public function test_pdf_falls_back_to_html_when_word_conversion_is_unavailable(): void

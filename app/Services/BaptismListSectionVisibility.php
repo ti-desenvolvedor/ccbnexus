@@ -40,7 +40,7 @@ class BaptismListSectionVisibility
      */
     private function apply(BaptismListReport $report, array $sectionKeys, bool $visible): void
     {
-        $keys = array_values(array_intersect($sectionKeys, array_keys(BaptismListReportBuilder::SECTION_ORDER)));
+        $keys = array_values(array_filter($sectionKeys, fn ($key) => is_string($key) && BaptismListSections::isKnown($key)));
         if ($keys === []) {
             return;
         }

@@ -1,4 +1,5 @@
 import './bootstrap';
+import sort from '@alpinejs/sort';
 import { registerProfilePhotoCrop } from './profile-photo-crop';
 import './welcome-tour';
 
@@ -782,6 +783,11 @@ function nexusPasswordMeter(inputId, min, strongLength) {
 function registerNexusAlpine(Alpine) {
     if (!Alpine) {
         return;
+    }
+
+    if (!Alpine.__nexusSort) {
+        Alpine.__nexusSort = true;
+        Alpine.plugin(sort);
     }
 
     if (!Alpine.store('nexus')) {

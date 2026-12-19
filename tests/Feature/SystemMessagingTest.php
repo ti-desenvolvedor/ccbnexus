@@ -71,6 +71,46 @@ class SystemMessagingTest extends TestCase
         $this->assertSame(0, $service->unreadCountFor($user));
     }
 
+    public function test_legacy_access_grant_alert_names_who_received_and_who_granted(): void
+    {
+        $admin = User::factory()->create(['name' => 'Ana Admin', 'email' => 'ana@example.com']);
+        $admin->forceFill(['is_super_admin' => true])->save();
+        $target = User::factory()->create(['name' => 'Bruno Alvo', 'email' => 'bruno@example.com', 'regional_id' => $this->regional->id]);
+        $viewer = User::factory()->create(['regional_id' => $this->regional->id]);
+        $service = app(SystemMessageService::class);
+        $service->publish([
+            'kind' => SystemMessage::KIND_ALERT,
+            'subject' => 'Alerta de segurança: high_role_granted',
+            'body' => 'Papel alto atribuído: Administrador',
+            'meta' => ['type' => 'high_role_granted', 'context' => ['user_id' => $target->id, 'user_email' => $target->email, 'by_user_id' => $admin->id]],
+        ], [$admin->id, $viewer->id]);
+        $service->publish([
+            'kind' => SystemMessage::KIND_ALERT,
+            'subject' => 'Alerta de segurança: super_admin_granted',
+            'body' => 'Super-administrador concedido',
+            'meta' => ['type' => 'super_admin_granted', 'context' => ['user_id' => $target->id, 'by_user_id' => null]],
+        ], [$admin->id]);
+
+        Livewire::actingAs($admin)
+            ->test(InboxPage::class)
+            ->assertSee('Papel Administrador atribuído a Bruno Alvo')
+            ->assertSee('Super-administrador concedido a Bruno Alvo')
+            ->assertSee('Usuário que recebeu')
+            ->assertSee('Bruno Alvo (bruno@example.com) · Regional Mensagens')
+            ->assertSee('Concedido por')
+            ->assertSee('Ana Admin (ana@example.com)')
+            ->assertSee('Sistema (comando ou seed, sem sessão)')
+            ->assertSee('Abrir usuário')
+            ->assertSeeHtml(route('users.edit', $target->id))
+            ->assertDontSee('high_role_granted')
+            ->assertDontSee('super_admin_granted');
+
+        Livewire::actingAs($viewer)
+            ->test(InboxPage::class)
+            ->assertSee('Papel Administrador atribuído a Bruno Alvo')
+            ->assertDontSee('Abrir usuário');
+    }
+
     public function test_inbox_shows_type_severity_and_color_and_filters_by_type(): void
     {
         $user = User::factory()->create(['regional_id' => $this->regional->id]);

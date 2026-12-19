@@ -30,7 +30,7 @@ class BaptismListDocumentBlocks
             ->all();
 
         $ordered = [];
-        foreach (array_keys(BaptismListReportBuilder::SECTION_ORDER) as $key) {
+        foreach (BaptismListSections::sectionKeys($report) as $key) {
             if (isset($sections[$key])) {
                 $ordered[$key] = $sections[$key];
             }
@@ -103,11 +103,9 @@ class BaptismListDocumentBlocks
      */
     public static function build(BaptismListReport $report, array $sections): array
     {
-        $titles = BaptismListReportBuilder::SECTION_TITLES;
-        $listSections = BaptismListReportBuilder::LIST_SECTIONS;
         $narrativeSections = BaptismListReportBuilder::NARRATIVE_MEETING_SECTIONS;
         $introListSections = BaptismListReportBuilder::INTRO_LIST_MEETING_SECTIONS;
-        $order = array_keys(BaptismListReportBuilder::SECTION_ORDER);
+        $order = BaptismListSections::sectionKeys($report);
         $regionalName = BaptismListReportBuilder::regionalDisplayName($report->regional?->name);
 
         $groupedKeys = BaptismListGrouping::sections($report);
@@ -184,7 +182,7 @@ class BaptismListDocumentBlocks
                 continue;
             }
 
-            $sectionTitle = $titles[$key] ?? $key;
+            $sectionTitle = BaptismListSections::title($key, $items);
             if ($key === 'obra-piedade' && $regionalName) {
                 $sectionTitle = 'Reunião de Ensinamentos da Obra da Piedade na Regional '.$regionalName;
             }
@@ -237,7 +235,7 @@ class BaptismListDocumentBlocks
                 continue;
             }
 
-            if (in_array($key, $listSections, true) || in_array($key, $introListSections, true)) {
+            if (BaptismListSections::isList($key) || in_array($key, $introListSections, true)) {
                 if (! in_array($key, $groupedKeys, true)) {
                     array_push($blocks, ...self::singleBlocks($report, $key, $sectionTitle, $items));
 

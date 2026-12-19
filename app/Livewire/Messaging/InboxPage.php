@@ -5,6 +5,7 @@ namespace App\Livewire\Messaging;
 use App\Livewire\Concerns\UsesAccountPagination;
 use App\Models\SystemMessage;
 use App\Models\SystemMessageRecipient;
+use App\Services\Messaging\AccessGrantAlertPresenter;
 use App\Services\Messaging\SystemMessageService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Component;
@@ -64,8 +65,11 @@ class InboxPage extends Component
             $query->whereHas('message', fn ($message) => $message->where('kind', $this->kind));
         }
 
+        $items = $query->paginate($this->paginatePerPage());
+
         return view('livewire.messaging.inbox-page', [
-            'items' => $query->paginate($this->paginatePerPage()),
+            'items' => $items,
+            'grants' => app(AccessGrantAlertPresenter::class)->present($items->getCollection()->pluck('message')->filter(), auth()->user()),
             'kinds' => SystemMessage::KINDS,
             'unreadCount' => SystemMessageRecipient::query()
                 ->where('user_id', auth()->id())

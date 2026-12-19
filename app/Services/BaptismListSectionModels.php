@@ -83,7 +83,7 @@ class BaptismListSectionModels
     {
         $out = [];
         foreach ($stored as $key => $values) {
-            if (! is_string($key) || ! in_array($key, self::sectionKeys(), true) || ! is_array($values)) {
+            if (! is_string($key) || ! self::accepts($key) || ! is_array($values)) {
                 continue;
             }
             $clean = [];
@@ -149,24 +149,30 @@ class BaptismListSectionModels
 
     public static function defaultMarking(string $sectionKey): bool
     {
-        return in_array($sectionKey, BaptismListReportBuilder::LIST_SECTIONS, true);
+        return BaptismListSections::isList($sectionKey);
     }
 
     /**
      * @return list<string>
      */
-    public static function sectionKeys(): array
+    public static function sectionKeys(?BaptismListReport $report = null): array
     {
         return array_values(array_merge(
             BaptismListReportBuilder::LIST_SECTIONS,
             BaptismListReportBuilder::INTRO_LIST_MEETING_SECTIONS,
             [BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY],
+            BaptismListSections::typeKeys($report),
         ));
+    }
+
+    public static function accepts(string $sectionKey): bool
+    {
+        return in_array($sectionKey, self::sectionKeys(), true) || BaptismListSections::isTypeSection($sectionKey);
     }
 
     private function store(BaptismListReport $report, string $sectionKey, string $field, mixed $value, User $user): void
     {
-        if (! in_array($sectionKey, self::sectionKeys(), true)) {
+        if (! self::accepts($sectionKey)) {
             throw ValidationException::withMessages(['sectionModel' => 'Secção inválida.']);
         }
 
