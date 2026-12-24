@@ -16,6 +16,7 @@ use App\Services\BaptismListClosingNote;
 use App\Services\BaptismListDocumentBlocks;
 use App\Services\BaptismListGrouping;
 use App\Services\BaptismListPageBreaks;
+use App\Services\BaptismListPastDates;
 use App\Services\BaptismListPdfAdjustments;
 use App\Services\BaptismListReportBuilder;
 use App\Services\BaptismListReportConfirmation;
@@ -1035,13 +1036,13 @@ class BaptismListReportPage extends Component
 
     protected function currentReport(): ?BaptismListReport
     {
-        return $this->reportId
-            ? BaptismListReport::query()->with([
-                'items',
-                'regional',
-                'checks.user',
-            ])->find($this->reportId)
-            : null;
+        $report = $this->reportId ? BaptismListReport::query()->find($this->reportId) : null;
+        if (! $report) {
+            return null;
+        }
+        app(BaptismListPastDates::class)->prune($report);
+
+        return $report->load(['items', 'regional', 'checks.user']);
     }
 
     protected function authorizeReport(BaptismListReport $report): void

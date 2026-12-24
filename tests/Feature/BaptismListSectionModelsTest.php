@@ -25,6 +25,18 @@ class BaptismListSectionModelsTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-10-01 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     private const DESCRIPTION = 'Para os candidatos e seus familiares, com chegada 30 minutos antes.';
 
     public function test_defaults_keep_baptism_as_table_with_marking_and_rma_with_description_without_marking(): void

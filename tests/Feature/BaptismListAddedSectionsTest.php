@@ -23,6 +23,18 @@ class BaptismListAddedSectionsTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-10-01 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     public function test_maintainer_adds_existing_type_as_empty_section_and_events_fill_it_later(): void
     {
         [$regional, $user, $report] = $this->bulletin();

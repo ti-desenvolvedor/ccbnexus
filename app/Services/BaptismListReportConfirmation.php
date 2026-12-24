@@ -79,6 +79,7 @@ class BaptismListReportConfirmation
             }
 
             $this->assertNoVisiblePending($locked, 'publication');
+            app(BaptismListPastDates::class)->prune($locked);
 
             $meta = $locked->meta ?? [];
             unset($meta['rejection']);

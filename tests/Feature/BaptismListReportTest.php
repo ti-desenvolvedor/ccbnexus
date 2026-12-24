@@ -29,6 +29,18 @@ class BaptismListReportTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-10-01 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     public function test_builder_includes_bulletin_events_and_excludes_whatsapp_only(): void
     {
         $this->seed(RolesAndPermissionsSeeder::class);

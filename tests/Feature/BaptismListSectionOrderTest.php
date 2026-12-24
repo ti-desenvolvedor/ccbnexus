@@ -26,6 +26,18 @@ class BaptismListSectionOrderTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-10-01 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     public function test_event_type_without_own_section_gets_a_table_section_with_its_name(): void
     {
         [, , $report] = $this->bulletin();

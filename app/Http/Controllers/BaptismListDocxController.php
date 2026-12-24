@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\BaptismListReport;
 use App\Services\BaptismListDocumentBlocks;
 use App\Services\BaptismListDocxExporter;
+use App\Services\BaptismListPastDates;
 use Symfony\Component\HttpFoundation\Response;
 
 class BaptismListDocxController extends Controller
@@ -18,6 +19,7 @@ class BaptismListDocxController extends Controller
             abort_unless(in_array($report->regional_id, $user->accessibleRegionalIds(), true), 403);
         }
 
+        app(BaptismListPastDates::class)->prune($report);
         $sections = BaptismListDocumentBlocks::orderedSections($report);
         $binary = $exporter->binary($report, $sections);
 

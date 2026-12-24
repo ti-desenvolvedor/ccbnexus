@@ -22,6 +22,18 @@ class BaptismListSheetPreviewTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-10-01 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     public function test_preview_uses_the_pdf_layout_with_section_markers_and_web_fonts(): void
     {
         [, , $report] = $this->bulletin();

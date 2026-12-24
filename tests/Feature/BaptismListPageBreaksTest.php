@@ -23,6 +23,18 @@ class BaptismListPageBreaksTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-10-01 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     public function test_section_break_moves_section_to_new_column_or_page_and_survives_revision(): void
     {
         [$regional, $user] = $this->bulletin();

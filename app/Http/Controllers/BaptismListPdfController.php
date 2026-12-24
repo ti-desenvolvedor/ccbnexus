@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\BaptismListReport;
+use App\Services\BaptismListPastDates;
 use App\Services\BaptismListPdfRenderer;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,6 +19,7 @@ class BaptismListPdfController extends Controller
             abort_unless(in_array($report->regional_id, $user->accessibleRegionalIds(), true), 403);
         }
 
+        app(BaptismListPastDates::class)->prune($report);
         $report->load(['items', 'regional']);
         $highlight = $request->query('modelo') === 'destaque';
 

@@ -26,6 +26,18 @@ class BaptismListAnnotationTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-10-01 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     public function test_logged_in_verifier_points_an_adjustment_on_the_sheet(): void
     {
         [$regional, , $report, $link] = $this->bulletin();

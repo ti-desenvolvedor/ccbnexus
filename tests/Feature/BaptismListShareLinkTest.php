@@ -24,6 +24,18 @@ class BaptismListShareLinkTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-10-01 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     public function test_maintainer_creates_preview_link_and_public_page_is_view_only(): void
     {
         [$regional, $user, $report] = $this->bulletin();

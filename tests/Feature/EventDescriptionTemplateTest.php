@@ -22,6 +22,18 @@ class EventDescriptionTemplateTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-10-01 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     public function test_description_keeps_template_codes_and_preview_follows_the_date(): void
     {
         $this->seed(RolesAndPermissionsSeeder::class);

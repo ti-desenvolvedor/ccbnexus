@@ -512,6 +512,8 @@ class BaptismListReportBuilder
             ->whereNotIn('status', ['cancelled', 'rejected', 'draft'])
             // Pais = 1.ª data da série; filhos = datas seguintes (planners são estritamente posteriores).
             ->whereBetween('starts_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
+            // A lista gerada entra em revisão: datas que já passaram não saem nela.
+            ->where('starts_at', '>=', BaptismListPastDates::today())
             ->orderBy('starts_at')
             ->get();
 

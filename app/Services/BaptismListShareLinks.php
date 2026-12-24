@@ -113,6 +113,10 @@ class BaptismListShareLinks
                 ->orderByDesc('revision')
                 ->first();
 
+        if ($report) {
+            app(BaptismListPastDates::class)->prune($report);
+        }
+
         return $report?->load(['items', 'regional']);
     }
 

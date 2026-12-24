@@ -25,6 +25,18 @@ class BaptismListGroupingTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-10-01 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     public function test_defaults_group_recurring_lists_and_rco_but_keep_regional_meetings_per_section(): void
     {
         [, , $report] = $this->bulletin();
