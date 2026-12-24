@@ -73,6 +73,17 @@
                     @if ($lossNote !== '')
                         <p>{{ __('Para guardar esta versão, use Nova revisão Rn.') }}</p>
                     @endif
+                    <label for="baptism-refresh-periods" class="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                        <input id="baptism-refresh-periods" type="checkbox" wire:model="refreshPeriods" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500 dark:border-slate-600" />
+                        <span>
+                            <span class="block font-semibold">{{ __('Atualizar também as datas de todas as secções') }}</span>
+                            <span class="block text-xs text-slate-500 dark:text-slate-400">
+                                {{ ($customPeriodCount ?? 0) > 0
+                                    ? trans_choice('{1} Os períodos voltam ao padrão de :date. Há 1 secção com período mudado à mão.|[2,*] Os períodos voltam ao padrão de :date. Há :count secções com período mudado à mão.', $customPeriodCount, ['count' => $customPeriodCount, 'date' => $issueDateLabel])
+                                    : __('Os períodos voltam ao padrão de :date. Hoje todos já estão no padrão.', ['date' => $issueDateLabel]) }}
+                            </span>
+                        </span>
+                    </label>
                 @else
                     <p>{{ $newListNote }}</p>
                 @endif
@@ -88,25 +99,25 @@
 <x-modal name="baptism-reset-periods" focusable maxWidth="md">
     <div role="dialog" aria-modal="true" aria-labelledby="baptism-reset-periods-title" class="bg-white dark:bg-slate-950">
         <header class="{{ $headRisk }}">
-            <h2 id="baptism-reset-periods-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">{{ __('Restaurar os períodos?') }}</h2>
+            <h2 id="baptism-reset-periods-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">{{ __('Atualizar as datas de todas as secções?') }}</h2>
             <button type="button" x-on:click="$dispatch('close')" aria-label="{{ __('Fechar') }}" class="{{ $btnClose }}">{!! $closeIcon !!}</button>
         </header>
         <div class="flex flex-col items-start gap-4 px-4 py-6 sm:flex-row sm:items-center">
             <span class="{{ $iconRisk }}">{!! $restoreIcon !!}</span>
             <div class="min-w-0 space-y-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                 @if ($target)
-                    <p>{{ __('As janelas voltam ao padrão e a R:rev de :date é gerada de novo.', ['rev' => $targetRevision, 'date' => $issueDateLabel]) }} {{ $lossNote }}</p>
+                    <p>{{ __('Os períodos de todas as secções voltam ao padrão de :date e a R:rev é gerada de novo com os dados atuais da agenda.', ['rev' => $targetRevision, 'date' => $issueDateLabel]) }} {{ $lossNote }}</p>
                     @if ($notOpenNote)
                         <p class="font-semibold text-rose-800 dark:text-rose-200">{{ $notOpenNote }}</p>
                     @endif
                 @else
-                    <p>{{ __('As janelas voltam ao padrão.') }} {{ $newListNote }}</p>
+                    <p>{{ __('Os períodos de todas as secções voltam ao padrão.') }} {{ $newListNote }}</p>
                 @endif
             </div>
         </div>
         <footer class="{{ $footer }}">
             <button type="button" x-on:click="$dispatch('close')" class="{{ $btnCancel }}">{{ __('Cancelar') }}</button>
-            <button type="button" wire:click="resetSectionFilters" x-on:click="$dispatch('close')" class="{{ $btnDanger }}">{{ __('Restaurar') }}</button>
+            <button type="button" wire:click="resetSectionFilters" x-on:click="$dispatch('close')" class="{{ $btnDanger }}">{{ __('Atualizar datas') }}</button>
         </footer>
     </div>
 </x-modal>

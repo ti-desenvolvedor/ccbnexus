@@ -32,6 +32,32 @@
                 win.scrollTo(0, this.scroll);
             }
             win.addEventListener('scroll', () => { this.scroll = win.scrollY }, { passive: true });
+            this.drawPins();
+        },
+        {{-- Ajustes apontados no link de revisão: número no ponto marcado; texto no title (sem script no iframe). --}}
+        drawPins() {
+            const doc = this.doc();
+            let notes = [];
+            try { notes = JSON.parse(this.$refs.frame.dataset.notes || '[]'); } catch (e) { notes = []; }
+            if (! doc || ! notes.length || doc.getElementById('nexus-pin-style')) return;
+            const style = doc.createElement('style');
+            style.id = 'nexus-pin-style';
+            style.textContent = '.sheet-page{position:relative}'
+                + '.nexus-pin{position:absolute;z-index:6;display:flex;align-items:center;justify-content:center;width:24px;height:24px;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:999px;background:#e11d48;color:#fff;font:700 11px/1 Arial,sans-serif;box-shadow:0 2px 6px rgba(11,18,32,.35);cursor:help}'
+                + '.nexus-pin--ok{background:#059669;opacity:.75}';
+            doc.head.appendChild(style);
+            const pages = doc.querySelectorAll('.sheet-page');
+            notes.forEach((note) => {
+                const page = pages[note.page];
+                if (! page) return;
+                const pin = doc.createElement('span');
+                pin.className = 'nexus-pin' + (note.resolved ? ' nexus-pin--ok' : '');
+                pin.style.left = note.x + '%';
+                pin.style.top = note.y + '%';
+                pin.textContent = note.number;
+                pin.title = note.number + '. ' + note.body + ' — ' + note.author + (note.resolved ? ' (resolvido)' : '');
+                page.appendChild(pin);
+            });
         },
     }"
     x-init="$nextTick(() => { if (doc()?.readyState === 'complete' && doc().querySelector('.sheet-page')) loaded() })"
@@ -94,6 +120,7 @@
             sandbox="allow-same-origin"
             data-focus="{{ $previewFocus }}"
             data-tick="{{ $previewTick }}"
+            data-notes="{{ json_encode($annotationPins ?? []) }}"
             srcdoc="{{ $sheetHtml }}"
             class="min-h-0 w-full flex-1 bg-slate-200 dark:bg-slate-800"
         ></iframe>

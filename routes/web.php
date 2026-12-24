@@ -84,10 +84,19 @@ Route::middleware('throttle:60,1')->prefix('lista/revisao/{token}')->group(funct
     Route::get('/fonte/{file}', [BaptismListSharedController::class, 'font'])
         ->whereIn('file', BaptismListSheetPreview::FONT_FILES)
         ->name('baptism-list.shared.font');
+    Route::post('/ajustes', [BaptismListSharedController::class, 'annotate'])
+        ->middleware('throttle:10,1,shared-annotate')
+        ->name('baptism-list.shared.annotate');
     Route::middleware('auth')->group(function () {
         Route::get('/entrar', [BaptismListSharedController::class, 'login'])->name('baptism-list.shared.login');
         Route::post('/conferir', [BaptismListSharedController::class, 'check'])->name('baptism-list.shared.check');
         Route::post('/aprovar', [BaptismListSharedController::class, 'approve'])->name('baptism-list.shared.approve');
+        Route::post('/ajustes/{annotation}/resolver', [BaptismListSharedController::class, 'resolveAnnotation'])
+            ->whereNumber('annotation')
+            ->name('baptism-list.shared.annotation.resolve');
+        Route::post('/ajustes/{annotation}/remover', [BaptismListSharedController::class, 'removeAnnotation'])
+            ->whereNumber('annotation')
+            ->name('baptism-list.shared.annotation.remove');
     });
 });
 

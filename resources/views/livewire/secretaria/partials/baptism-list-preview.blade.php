@@ -12,6 +12,8 @@
         @include('livewire.secretaria.partials.baptism-list-sheet', ['sheetHeight' => 'h-[calc(100vh-8rem)] min-h-[32rem]'])
     @endif
 
+    @include('livewire.secretaria.partials.baptism-list-annotations')
+
     <div class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
         @include('livewire.secretaria.partials.baptism-list-closing-note')
     </div>

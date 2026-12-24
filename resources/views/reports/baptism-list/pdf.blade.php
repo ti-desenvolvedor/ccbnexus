@@ -254,6 +254,9 @@
             height: auto;
         }
         body > .verso { display: none; }
+        h2.section, h3.group { line-height: 1.12; padding: 0.9pt 2px 0.3pt; }
+        table.list td { line-height: 1.12; padding: 0.6pt 0.6pt 0; }
+        table.list .lib { padding: 0; }
         [data-preview-section] { scroll-margin-top: 24px; }
         .preview-focus {
             outline: 2px solid #2563eb;

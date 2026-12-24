@@ -233,7 +233,12 @@
                             </header>
                             <div class="flex flex-col items-start gap-4 px-4 py-6 sm:flex-row sm:items-center">
                                 <span class="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">{!! $sealIconLg !!}</span>
-                                <p class="min-w-0 text-sm leading-relaxed text-slate-600 dark:text-slate-300">Esta revisão passa a versão validada.</p>
+                                <div class="min-w-0 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                                    <p>Esta revisão passa a versão validada.</p>
+                                    @if ($openAnnotationCount > 0)
+                                        <p class="mt-2 font-semibold text-rose-700 dark:text-rose-300">{{ trans_choice('{1} Ainda há 1 ajuste apontado em aberto.|[2,*] Ainda há :count ajustes apontados em aberto.', $openAnnotationCount, ['count' => $openAnnotationCount]) }}</p>
+                                    @endif
+                                </div>
                             </div>
                             <footer class="flex flex-col gap-2 border-t border-slate-200 bg-slate-50 px-4 py-4 sm:flex-row sm:justify-end dark:border-slate-800 dark:bg-slate-900">
                                 <button type="button" x-on:click="$dispatch('close')" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">Cancelar</button>

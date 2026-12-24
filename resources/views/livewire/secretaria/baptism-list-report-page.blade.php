@@ -98,8 +98,8 @@
                             {{ __('Nova revisão Rn') }}
                         </button>
                         <button type="button" x-data x-on:click="$dispatch('open-modal', 'baptism-reset-periods')" @disabled(! $regional || $issueDateLabel === '') class="{{ $actionButton }}">
-                            <x-nexus.glyph name="undo" class="{{ $actionIcon }}" />
-                            {{ __('Restaurar períodos') }}
+                            <x-nexus.glyph name="calendar" class="{{ $actionIcon }}" />
+                            {{ __('Atualizar datas') }}
                         </button>
                         @if ($report)
                             <a href="{{ route('secretaria.baptism-list.pdf', $report) }}" target="_blank" rel="noopener" class="{{ $actionButton }}">
@@ -142,6 +142,46 @@
         </x-nexus.alert>
     @endif
 
+    @php
+        $autoSync = $report && $report->status === \App\Models\BaptismListReport::STATUS_DRAFT && is_array($report->meta['auto_sync'] ?? null)
+            ? $report->meta['auto_sync']
+            : null;
+    @endphp
+    @if ($autoSync && $screen !== 'versoes')
+        <x-nexus.alert tone="info">
+            {{ __('Lista atualizada automaticamente em :at porque o evento ":event" mudou na agenda.', [
+                'at' => \Illuminate\Support\Carbon::parse($autoSync['at'])->timezone(config('app.timezone'))->format('d/m H:i'),
+                'event' => $autoSync['event_title'] ?? '',
+            ]) }}
+            @if (($autoSync['checks_cleared'] ?? 0) > 0)
+                {{ trans_choice('{1} A verificação feita antes foi apagada; confira de novo.|[2,*] As :count verificações feitas antes foram apagadas; confira de novo.', $autoSync['checks_cleared'], ['count' => $autoSync['checks_cleared']]) }}
+            @endif
+        </x-nexus.alert>
+    @endif
+
+    @if ($openAnnotationCount > 0 && $screen !== 'versoes')
+        <section aria-labelledby="open-annotations-heading" class="flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-rose-900 dark:bg-rose-950/40">
+            <div class="flex min-w-0 items-start gap-3">
+                <span class="inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-rose-600 px-2 text-sm font-semibold tabular-nums text-white">{{ $openAnnotationCount }}</span>
+                <div class="min-w-0">
+                    <h2 id="open-annotations-heading" class="text-sm font-semibold text-rose-950 dark:text-rose-100">
+                        {{ trans_choice('{1} 1 ajuste em aberto apontado no link de revisão|[2,*] :count ajustes em aberto apontados no link de revisão', $openAnnotationCount, ['count' => $openAnnotationCount]) }}
+                    </h2>
+                    <p class="mt-0.5 text-sm text-rose-900 dark:text-rose-200">{{ __('Os pontos aparecem numerados na folha. Corrija e marque cada um como resolvido.') }}</p>
+                </div>
+            </div>
+            <div class="flex shrink-0 flex-wrap gap-2">
+                @if ($screen !== 'visualizacao')
+                    <button type="button" wire:click="setScreen('visualizacao')" class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-sm font-semibold text-rose-800 shadow-sm ring-1 ring-inset ring-rose-200 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:bg-slate-950 dark:text-rose-200 dark:ring-rose-900">
+                        <x-nexus.glyph name="eye" class="h-4 w-4" />
+                        {{ __('Ver na folha') }}
+                    </button>
+                @endif
+                <a href="#ajustes-apontados" class="inline-flex min-h-11 items-center justify-center rounded-xl bg-rose-600 px-3 text-sm font-semibold text-white hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">{{ __('Ver a lista de ajustes') }}</a>
+            </div>
+        </section>
+    @endif
+
     @if ($pendingItems->isNotEmpty() && $screen !== 'versoes')
         <section aria-labelledby="pending-baptism-heading" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/40">
             <h2 id="pending-baptism-heading" class="flex items-center gap-2 text-sm font-semibold text-amber-950 dark:text-amber-100">
@@ -158,6 +198,10 @@
     @endif
 
     @include('livewire.secretaria.partials.baptism-list-confirm')
+
+    @if ($screen !== 'visualizacao')
+        @include('livewire.secretaria.partials.baptism-list-annotations')
+    @endif
 
     @if ($canDeleteLists)
         @include('livewire.secretaria.partials.baptism-list-delete-modal')
@@ -494,6 +538,32 @@
                                 </div>
                             @endforeach
                         </div>
+
+                        @if ($model)
+                            @php
+                                $regionalModel = $sm::regionalConfig($regionalSectionModels, $section);
+                                $isModelDefault = $regionalModel === ['model' => $model['model'], 'marking' => $model['marking']];
+                            @endphp
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-slate-200 px-1 pt-2 dark:border-slate-700">
+                                @if ($isModelDefault)
+                                    <p class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                                        <x-nexus.glyph name="check" class="h-3.5 w-3.5" />
+                                        {{ __('Modelo e marcação são o padrão da regional.') }}
+                                    </p>
+                                @else
+                                    <button type="button" wire:click="saveSectionModelDefault('{{ $section }}')" wire:loading.attr="disabled" class="{{ $buttonBase }} {{ $buttonOff }} gap-1.5">
+                                        <x-nexus.glyph name="check" class="h-3.5 w-3.5" />
+                                        {{ __('Definir como padrão') }}
+                                    </button>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                                        {{ __('Padrão atual: :model, marcação :marking. Vale para as próximas listas da regional.', [
+                                            'model' => __($sm::label($regionalModel['model'])),
+                                            'marking' => $regionalModel['marking'] ? __('visível') : __('oculta'),
+                                        ]) }}
+                                    </p>
+                                @endif
+                            </div>
+                        @endif
 
                         @if ($hints !== [])
                             <div class="flex items-start gap-1.5 border-t border-slate-200 px-1 pt-2 text-xs leading-relaxed text-slate-500 dark:border-slate-700 dark:text-slate-400">
