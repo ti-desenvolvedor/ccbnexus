@@ -11,6 +11,7 @@ use App\Models\RegionalSpecialCollection;
 use App\Models\User;
 use App\Policies\BaptismListReportPolicy;
 use App\Services\BaptismListAddedSections;
+use App\Services\BaptismListAnnotations;
 use App\Services\BaptismListApprovalRequester;
 use App\Services\BaptismListClosingNote;
 use App\Services\BaptismListDocumentBlocks;
@@ -54,6 +55,8 @@ class BaptismListReportPage extends Component
 
     /** @var array<string, array{from: string, to: string}> */
     public array $sectionFilters = [];
+
+    public bool $refreshPeriods = false;
 
     /** @var list<array{id: int, name: string, email: string, can_approve: bool}> */
     #[Locked]
@@ -165,24 +168,35 @@ class BaptismListReportPage extends Component
         $this->dispatch('nexus-toast', message: trans_choice('{1} Pedido enviado para 1 pessoa.|[2,*] Pedido enviado para :count pessoas.', $result['sent'], ['count' => $result['sent']]), tone: 'success');
     }
 
-    public function createShareLink(string $kind, BaptismListShareLinks $links, OrganizationalContextService $context): void
+    public function setAnnotationResolved(int $annotationId, bool $resolved, BaptismListAnnotations $annotations): void
+    {
+        $report = $this->currentReport();
+        abort_unless($report, 404);
+        $owner = $annotations->findForIssue($report, $annotationId)->report;
+        $this->authorize('resolveAnnotations', $owner);
+
+        $annotations->setResolved($owner, $annotationId, auth()->user(), $resolved);
+        $this->dispatch('nexus-toast', message: $resolved ? __('Ajuste marcado como resolvido.') : __('Ajuste reaberto.'), tone: 'success');
+    }
+
+    public function createShareLink(string $kind, BaptismListShareLinks $links, OrganizationalContextService $context, ?int $days = null): void
     {
         $report = $this->currentReport();
         abort_unless($report, 404);
         $this->authorize('share', $report);
         $this->resetValidation('shareLink');
 
-        $links->create($report, auth()->user(), $kind, $context->activeRegionalId());
+        $links->create($report, auth()->user(), $kind, $context->activeRegionalId(), $days);
         $this->dispatch('nexus-toast', message: __('Link criado. Copie e envie para quem vai revisar.'), tone: 'success');
     }
 
-    public function renewShareLink(int $linkId, BaptismListShareLinks $links, OrganizationalContextService $context): void
+    public function renewShareLink(int $linkId, BaptismListShareLinks $links, OrganizationalContextService $context, ?int $days = null): void
     {
         $report = $this->currentReport();
         abort_unless($report, 404);
         $this->authorize('share', $report);
 
-        $link = $links->renew($report, $linkId, auth()->user(), $context->activeRegionalId());
+        $link = $links->renew($report, $linkId, auth()->user(), $context->activeRegionalId(), $days);
         $this->dispatch('nexus-toast', message: __('Link renovado até :at.', [
             'at' => $link->expires_at->timezone(BaptismListDocumentBlocks::DISPLAY_TIMEZONE)->format('d/m/Y H:i'),
         ]), tone: 'success');
@@ -327,6 +341,11 @@ class BaptismListReportPage extends Component
 
     public function generate(BaptismListReportBuilder $builder, OrganizationalContextService $context): void
     {
+        abort_unless(auth()->user()?->canMaintainSecretaria(), 403);
+        if ($this->refreshPeriods) {
+            $this->resetSectionFiltersToDefaults();
+        }
+        $this->refreshPeriods = false;
         $this->runGenerate($builder, $context, false);
     }
 
@@ -589,6 +608,15 @@ class BaptismListReportPage extends Component
         }
     }
 
+    public function saveSectionModelDefault(string $sectionKey, BaptismListSectionModels $models): void
+    {
+        $report = $this->maintainableReport();
+        if ($report) {
+            $models->saveAsRegionalDefault($report, $sectionKey, auth()->user());
+            $this->dispatch('nexus-toast', message: BaptismListPdfAdjustments::title($sectionKey, $report).': '.__('modelo e marcação definidos como padrão. As próximas listas da regional começam assim.'), tone: 'success');
+        }
+    }
+
     public function editSectionDescription(string $sectionKey): void
     {
         $report = $this->maintainableReport();
@@ -613,7 +641,8 @@ class BaptismListReportPage extends Component
             $key = $this->editingDescriptionKey;
             $items = $report->items->where('section_key', $key)->where('is_visible', true);
             $standard = BaptismListSectionModels::description(null, $key, $items);
-            $text = trim($this->sectionDescription) === trim((string) $standard) ? '' : $this->sectionDescription;
+            $grouped = count(BaptismListSectionModels::audienceGroups(null, $key, $items)) > 1;
+            $text = ! $grouped && trim($this->sectionDescription) === trim((string) $standard) ? '' : $this->sectionDescription;
             $models->setDescription($report, $key, $text, auth()->user());
             $this->focusPreview($key);
             $this->editingDescriptionKey = null;
@@ -812,6 +841,8 @@ class BaptismListReportPage extends Component
             ? BaptismListShareLinks::approvedRevision((int) $report->regional_id, $report->issue_date->toDateString())
             : null;
 
+        $annotationGroups = $report ? app(BaptismListAnnotations::class)->forIssue($report) : collect();
+
         return view('livewire.secretaria.baptism-list-report-page', [
             'report' => $report,
             'revisions' => $revisions,
@@ -836,6 +867,13 @@ class BaptismListReportPage extends Component
             'displayBlocks' => $report ? $this->buildDisplayBlocks($grouped, $report) : [],
             'periodHint' => $periodHint,
             'staleBulletinCount' => $staleBulletinCount,
+            'annotationGroups' => $annotationGroups,
+            'openAnnotationCount' => $annotationGroups->sum(fn (array $g) => $g['items']->where('resolved', false)->count()),
+            'annotationPins' => ($annotationGroups->firstWhere('report_id', $report?->id)['items'] ?? collect())
+                ->map(fn (array $n) => ['number' => $n['number'], 'page' => $n['page'], 'x' => $n['x'], 'y' => $n['y'], 'resolved' => $n['resolved'], 'body' => $n['body'], 'author' => $n['author']])
+                ->values()
+                ->all(),
+            'canResolveAnnotations' => $report && auth()->user()->can('resolveAnnotations', $report),
             'canShare' => (bool) $canShare,
             'shareLinks' => $shareLinks,
             'approvedRevision' => $approvedRevision,
@@ -857,6 +895,8 @@ class BaptismListReportPage extends Component
             'sectionModels' => collect(BaptismListSectionModels::sectionKeys($report))
                 ->mapWithKeys(fn (string $key) => [$key => BaptismListSectionModels::config($report, $key)])
                 ->all(),
+            'customPeriodCount' => $this->customPeriodCount(),
+            'regionalSectionModels' => $report ? BaptismListSectionModels::regionalDefaults((int) $report->regional_id) : [],
             'groupableSections' => BaptismListGrouping::sectionKeys($report),
             'canMaintain' => auth()->user()?->canMaintainSecretaria() ?? false,
             'addableTypes' => $report && (auth()->user()?->canMaintainSecretaria() ?? false)
@@ -1003,6 +1043,26 @@ class BaptismListReportPage extends Component
             $visibility->show($report, BaptismListReportBuilder::regionalBlockSectionKeys());
             $this->focusPreview(BaptismListReportBuilder::REGIONAL_MEETINGS_PERIOD_KEY);
         }
+    }
+
+    /**
+     * Secções cujo período foi mudado à mão em relação ao padrão da data da lista.
+     */
+    protected function customPeriodCount(): int
+    {
+        if (! $this->issue_date) {
+            return 0;
+        }
+        $defaults = app(BaptismListReportBuilder::class)->defaultSectionPeriods(Carbon::parse($this->issue_date));
+
+        return collect($defaults)
+            ->filter(function (array $period, string $key) {
+                $current = $this->sectionFilters[$key] ?? null;
+
+                return $current !== null
+                    && (($current['from'] ?? null) !== $period['from'] || ($current['to'] ?? null) !== $period['to']);
+            })
+            ->count();
     }
 
     protected function resetSectionFiltersToDefaults(): void

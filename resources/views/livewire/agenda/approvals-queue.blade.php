@@ -1,9 +1,11 @@
+<div data-tour="approvals-page">
+<x-nexus.screen-tour id="approvals" class="mb-2" />
 <x-ui.card title="{{ __('Aprovações pendentes') }}">
     @php
         $rows = $approvals;
     @endphp
 
-    <ul class="divide-y divide-slate-200 dark:divide-slate-800">
+    <ul class="divide-y divide-slate-200 dark:divide-slate-800" data-tour="approvals-list">
         @forelse ($rows as $a)
             @php($ev = $a->approvable)
             @php($title = $ev instanceof \App\Models\Event ? $ev->title : '#'.$a->approvable_id)
@@ -25,7 +27,7 @@
                 </div>
 
                 <div>
-                    <label for="approval-note-{{ $a->id }}" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Justificativa de {{ $title }}</label>
+                    <label for="approval-note-{{ $a->id }}" data-tour="approvals-note" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Justificativa de {{ $title }}</label>
                     <textarea
                         id="approval-note-{{ $a->id }}"
                         wire:model="notes.{{ $a->id }}"
@@ -35,7 +37,7 @@
                     @error('notes.'.$a->id)
                         <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message>
                     @enderror
-                    <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <div class="mt-3 flex flex-col gap-2 sm:flex-row" data-tour="approvals-decide">
                         <button
                             type="button"
                             wire:click="approve({{ $a->id }})"
@@ -52,7 +54,7 @@
                 </div>
             </li>
         @empty
-            <li class="py-6">
+            <li class="py-6" data-tour="approvals-empty">
                 <x-nexus.empty-state :title="__('Nada pendente')" :description="__('Quando houver um culto para aprovar, a data, o local e a justificativa aparecem aqui.')" />
             </li>
         @endforelse
@@ -60,3 +62,4 @@
 
     <div class="mt-4">{{ $approvals->links() }}</div>
 </x-ui.card>
+</div>

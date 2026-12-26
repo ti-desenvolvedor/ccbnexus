@@ -25,12 +25,12 @@ Filtros de pesquisa, tipo e canal mantêm-se ao mudar de vista e ao andar no tem
 
 Ordem vertical, de cima para baixo:
 
-1. **Contexto da leitura** — uma linha: «Contexto: {nome da regional}». Se `regionalId` é nulo: faixa âmbar «Selecione uma regional no topo para gerar o PDF. Esta tela mostra todas as regionais a que tem acesso.» Se `includesDrafts`: texto curto «Inclui rascunhos» ao lado do contexto.
+1. **Contexto da leitura** — uma linha: «Contexto: {nome da regional}». Se `regionalId` é nulo: faixa âmbar «Esta tela mostra todas as regionais a que tem acesso. Selecione uma regional no topo para sincronizar o calendário.» Se `includesDrafts`: texto curto «Inclui rascunhos» ao lado do contexto.
 2. **Vistas** — `role="tablist"`, cinco separadores com texto (não só ícone), `aria-selected`, alvo mínimo 44px: **Calendário**, **Lista**, **Mensal**, **Agenda**, **Anual**.
 3. **Submodo da lista** — só fora de Anual: dois botões **Ocorrências** e **Séries**. Séries é a tabela operacional atual (`mode=series`). Ocorrências é a cronologia do mês (`mode=occurrences`, `window=month`). Em Anual o submodo some e fica sempre `occurrences`.
 4. **Tempo** — «Anterior», «Hoje», «Seguinte» e o rótulo no centro. Calendário: semana («12–18 out 2026»), semana ISO de segunda a domingo. Mensal, Agenda e Lista em Ocorrências: «outubro 2026». Anual: «2026» e navega por ano civil. Em Séries, em qualquer vista, o bloco de tempo **não aparece** (a janela é ignorada pelo contrato).
 5. **Filtros** — pesquisa; tipo, situação e canal em `x-nexus.searchable-select` (mostra as primeiras opções e filtra ao digitar). Empilham em coluna até `lg`.
-6. **PDF** — botão secundário «Gerar PDF», só em Mensal e Agenda. Nas outras vistas (incl. Anual) não fica desativado à mostra: simplesmente não está lá.
+6. **Relatório** — a Agenda só cadastra e mostra eventos. O botão secundário «Relatório na Secretaria» (só com `visualizar_relatorios` ou super-admin) leva a **Secretaria → Relatório da agenda** no ano do `cursor`, onde o PDF anual é configurado, gerado em revisões, aprovado e compartilhado (AGR).
 7. **Corpo** da vista activa.
 
 Mapeamento vista → critério (quem implementa não inventa outro):
@@ -74,18 +74,13 @@ Sete colunas, segunda a domingo, semanas do mês civil. Dia de hoje com realce. 
 
 Lista vertical do mês, um bloco por dia que tem eventos. Dias vazios não ocupam página. Cabeçalho do dia: «segunda, 13 de outubro». Cada evento: intervalo de horas, título, tipo, local ou sala, quem atende, badges de canal e, se não for publicado, o badge de estado. É a vista feita para ler e para o PDF em retrato.
 
-### PDF
+### PDF (Secretaria → Relatório da agenda)
 
-O botão é um link `target="_blank"` (o mesmo gesto do PDF da lista de batismos), com os filtros e o `cursor` actuais.
+O caderno anual (capa, índice, listagem geral, um calendário por mês com badges de dias com evento e legenda, anotações, capa final) é gerado em `/secretaria/relatorio-agenda`. Cada revisão guarda a configuração e uma cópia congelada dos eventos; aprovar exige uma conferência e trava a revisão. Links públicos de prévia (revisão mais recente) e de versão aprovada seguem o padrão LPR. A rota antiga `agenda/events/pdf` redireciona para a página no mesmo ano.
 
-| Vista de origem | Papel | Miolo |
-|-----------------|-------|--------|
-| Mensal | paisagem | grelha do mês, os mesmos três eventos por dia e «+N» |
-| Agenda | retrato | os mesmos blocos dia a dia |
+Cor por evento: no cadastro do evento (aba Avisos, «Cor no relatório da agenda») escolhe-se Azul, Vinho ou Roxo; vazio é o verde padrão. A cor pinta o dia no calendário do mês (a primeira cor do dia vence), o horário e o título da linha no mês e o título na listagem geral, e passa às ocorrências da série. O texto da legenda de cada cor fica na configuração do relatório (ex.: «Eventos do Brás»); sem texto, a legenda diz «Evento em destaque (azul)». A legenda passa a duas colunas quando tem mais de três itens.
 
-Cabeçalho do ficheiro: nome da regional, mês por extenso, e a nota «Inclui rascunhos» quando `includesDrafts`. Se `truncated`, a primeira linha do PDF e uma faixa na tela dizem «Primeiras 500 ocorrências. O período está incompleto.» O PDF não pede segunda confirmação (não altera dados).
-
-Sem regional única, o botão fica desativado, `aria-disabled`, e o texto da faixa âmbar explica o motivo. Não se dispara o pedido que o contrato recusa com `AgendaRegionalContextRequired`.
+Caderno por administração: com uma administração no contexto do topo, o relatório da agenda vira o caderno daquela administração, com revisões, padrão e links próprios (`agenda_reports.administration_id`; o caderno da regional tem `administration_id` nulo). Evento regional é o que não tem administração. Abrangência: no caderno da regional, «Toda a regional» ou «Só os eventos regionais»; no da administração, «Só desta administração» ou «Desta administração e os eventos regionais». Quando o caderno junta os dois, os eventos regionais levam a etiqueta «Regional» (desligável). «Escolher quais eventos entram» lista os eventos do ano, um por série, com a etiqueta Regional; desmarcar tira o evento (a série inteira) só da próxima revisão: os tirados não vão para o padrão salvo. Quem tem atribuição escopada só na administração não vê eventos regionais na leitura da agenda, e por isso eles também não aparecem no caderno dessa pessoa.
 
 ## Estados (vazio, loading, erro, sucesso)
 
@@ -94,7 +89,6 @@ Sem regional única, o botão fica desativado, `aria-disabled`, e o texto da fai
 - **Truncado:** faixa por cima do corpo, não substitui a lista. Some quando o resultado volta com `truncated = false`.
 - **A carregar:** a zona do corpo baixa de opacidade com `wire:loading`. Separadores, filtros e PDF permanecem utilizáveis. Não há toast de sucesso na leitura.
 - **Período rejeitado pela query:** alerta inline «Período inválido.» e o cursor volta a hoje.
-- **PDF aberto sem regional** (separador antigo): página curta «Selecione uma regional no topo e volte a gerar o PDF.» Sem stack trace.
 - **403:** a página de eventos nem chega a montar (já é `viewAny`).
 
 Cancelados e rejeitados não têm estado visual: o contrato não os devolve.
@@ -106,7 +100,7 @@ Cancelados e rejeitados não têm estado visual: o contrato não os devolve.
 - Calendário e grelha mensal: `overflow-x-auto`; a coluna da hora e o número do dia não desaparecem.
 - Agenda: uma coluna; o cabeçalho do dia pode ficar sticky.
 - Lista de ocorrências: cartões abaixo de `md`, tabela daí para cima. Séries seguem a mesma troca.
-- «Gerar PDF» em ecrã estreito fica por baixo dos separadores, largura total, 44px.
+- «Relatório na Secretaria» em ecrã estreito fica por baixo dos separadores, largura total, 44px.
 
 ## Atalhos e Facilitador
 
@@ -119,8 +113,7 @@ Não se acrescenta item de menu. Pendente de aprovação lê-se no badge âmbar 
 - As quatro vistas estão na mesma página, com rótulo visível e estado seleccionado perceptível no teclado.
 - Mudar de vista não limpa pesquisa, tipo nem canal.
 - Lista/Séries não mostra navegação de mês.
-- «Gerar PDF» só em Mensal e Agenda; desativado, com frase visível, quando não há uma regional activa.
-- O PDF aberto corresponde à vista de origem (paisagem ou retrato) e aos filtros que estão na tela.
+- A Agenda não gera PDF; o atalho «Relatório na Secretaria» só aparece para quem pode ver relatórios.
 - Período sem eventos usa `x-nexus.empty-state` e não uma célula vazia de tabela.
 - Em menos de `md`, a lista de ocorrências é cartão; alvos de toque ≥ 44px.
 - Ocorrência com permissão de edição abre o evento pai.

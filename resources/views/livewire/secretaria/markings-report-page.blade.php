@@ -1,4 +1,4 @@
-<div class="min-w-0 space-y-8">
+<div class="min-w-0 space-y-8" data-tour="markings-page">
     <header class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div class="max-w-[68ch] space-y-2">
             <h1 class="text-balance text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">Relatório de Marcações</h1>
@@ -6,16 +6,17 @@
                 Quem atende, de {{ $from->format('d/m/Y') }} a {{ $to->format('d/m/Y') }}.
                 A lista segue o tipo de evento e, dentro de cada tipo, a data.
             </p>
+            <x-nexus.screen-tour id="markings" />
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <p class="mr-2 text-sm font-semibold text-slate-900 dark:text-slate-100">{{ $missingCount }} sem quem atende</p>
-            <button type="button" wire:click="openRegistry" class="inline-flex min-h-11 items-center rounded-xl bg-primary-700 px-4 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">Cadastrar quem atende</button>
+            <p data-tour="markings-missing" class="mr-2 text-sm font-semibold text-slate-900 dark:text-slate-100">{{ $missingCount }} sem quem atende</p>
+            <button type="button" @if ($canRegisterServant) data-tour="markings-register" @endif wire:click="openRegistry" class="inline-flex min-h-11 items-center rounded-xl bg-primary-700 px-4 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">Cadastrar quem atende</button>
             <a href="{{ route('secretaria.markings.export', ['format' => 'xlsx'] + $exportQuery) }}" class="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100">Excel</a>
             <a href="{{ route('secretaria.markings.export', ['format' => 'pdf'] + $exportQuery) }}" class="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100">PDF</a>
         </div>
     </header>
 
-    <section aria-label="Filtros" class="space-y-5">
+    <section aria-label="Filtros" data-tour="markings-filters" class="space-y-5">
         <fieldset>
             <legend class="text-sm font-semibold text-slate-800 dark:text-slate-100">Tipos de evento</legend>
             <div class="mt-3 flex flex-wrap gap-2">
@@ -87,7 +88,7 @@
         @endif
     </section>
 
-    <div class="grid grid-cols-1">
+    <div class="grid grid-cols-1" data-tour="markings-list">
         <div class="space-y-4 md:hidden">
             @forelse ($groups as $group)
                 <section class="space-y-2">

@@ -115,4 +115,77 @@ class WhatsAppNoticeServiceTest extends TestCase
 
         $this->assertSame("*COMUNICADO!*\n\nOk", $updated->body_final);
     }
+
+    public function test_cannot_update_or_remark_a_sent_notice(): void
+    {
+        $user = User::factory()->create();
+        $template = WhatsAppNoticeTemplate::query()->create([
+            'name' => 'T',
+            'slug' => 'wa-t-sent-lock',
+            'body' => '*COMUNICADO!*',
+            'is_active' => true,
+            'is_default' => false,
+        ]);
+        $event = Event::query()->create([
+            'title' => 'X',
+            'starts_at' => now()->addDay(),
+            'ends_at' => now()->addDay()->addHour(),
+            'status' => 'published',
+            'attendance_mode' => 'in_person',
+            'whatsapp_enabled' => true,
+        ]);
+        $notice = WhatsAppNotice::query()->create([
+            'event_id' => $event->id,
+            'template_id' => $template->id,
+            'title' => 'X',
+            'body_final' => 'Texto',
+            'status' => WhatsAppNotice::STATUS_DRAFT,
+        ]);
+
+        $service = app(WhatsAppNoticeService::class);
+        $sent = $service->markSentManual($notice, $user);
+        $sentAt = $sent->sent_at?->toDateTimeString();
+
+        try {
+            $service->updateDraftText($sent, 'Novo texto');
+            $this->fail('Rascunho enviado não deve ser editado.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame('Texto', $sent->fresh()->body_final);
+        }
+
+        try {
+            $service->markSentManual($sent->fresh(), $user);
+            $this->fail('Remarcar não deve sobrescrever o envio.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame($sentAt, $sent->fresh()->sent_at?->toDateTimeString());
+            $this->assertSame($user->id, $sent->fresh()->sent_by);
+        }
+    }
+
+    public function test_create_draft_rejects_template_from_another_regional(): void
+    {
+        $home = Regional::query()->create(['name' => 'Casa', 'slug' => 'casa-wa-svc', 'is_active' => true]);
+        $other = Regional::query()->create(['name' => 'Outra', 'slug' => 'outra-wa-svc', 'is_active' => true]);
+        $user = User::factory()->create();
+        $event = Event::query()->create([
+            'regional_id' => $home->id,
+            'title' => 'Local',
+            'starts_at' => now()->addDay(),
+            'ends_at' => now()->addDay()->addHour(),
+            'status' => 'published',
+            'attendance_mode' => 'in_person',
+            'whatsapp_enabled' => true,
+        ]);
+        $template = WhatsAppNoticeTemplate::query()->create([
+            'regional_id' => $other->id,
+            'name' => 'Alheio',
+            'slug' => 'wa-foreign-svc',
+            'body' => '*x*',
+            'is_active' => true,
+            'is_default' => false,
+        ]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        app(WhatsAppNoticeService::class)->createDraftFromEvent($event, $template, $user);
+    }
 }

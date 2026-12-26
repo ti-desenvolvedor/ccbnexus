@@ -1,8 +1,9 @@
-<div class="space-y-4" x-init="if ($wire.view === 'month' && window.matchMedia('(max-width: 639px)').matches && !new URLSearchParams(location.search).has('view')) { $wire.setView('agenda') }">
-    <div class="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+<div class="space-y-4" data-tour="agenda-page">
+    <div class="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300" data-tour="agenda-context">
         <x-nexus.glyph name="map-pin" class="h-4 w-4 text-slate-400 dark:text-slate-500" />
         <span>{{ __('Contexto:') }}</span>
         <span class="font-semibold text-slate-900 dark:text-slate-100">{{ $activeRegional?->name ?? __('todas as regionais do seu acesso') }}</span>
+        <x-nexus.screen-tour id="agenda-events" />
         @if ($result->includesDrafts)
             <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                 <x-nexus.glyph name="pencil" class="h-3.5 w-3.5" />
@@ -13,7 +14,7 @@
 
     @if (! $activeRegional)
         <x-nexus.alert tone="warning">
-            Selecione uma regional no topo para gerar o PDF. Esta tela mostra todas as regionais a que tem acesso.
+            Esta tela mostra todas as regionais a que tem acesso. Selecione uma regional no topo para sincronizar o calendário.
         </x-nexus.alert>
     @endif
 
@@ -36,8 +37,8 @@
     @endphp
 
     <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div role="tablist" aria-label="Vistas da agenda" class="grid grid-cols-2 gap-1 sm:inline-grid sm:grid-cols-4 {{ $segTrack }}">
-            @foreach (['week' => 'Semana', 'list' => 'Lista', 'month' => 'Mensal', 'year' => 'Anual'] as $key => $label)
+        <div role="tablist" aria-label="Vistas da agenda" data-tour="agenda-views" class="grid grid-cols-2 gap-1 sm:inline-grid sm:grid-cols-4 {{ $segTrack }}">
+            @foreach (['list' => 'Lista', 'week' => 'Semana', 'month' => 'Mensal', 'year' => 'Anual'] as $key => $label)
                 @php $isOn = $view === $key || ($key === 'month' && $view === 'agenda'); @endphp
                 <button
                     type="button"
@@ -51,19 +52,24 @@
                 </button>
             @endforeach
         </div>
-        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-            @if (in_array($view, ['month', 'agenda'], true) && $listMode !== 'series')
-                @if ($pdfUrl)
-                    <a href="{{ $pdfUrl }}" target="_blank" rel="noopener" class="{{ $toolBtn }} w-full sm:w-auto" title="Agenda de janeiro a dezembro de {{ $pdfYear }}">
-                        <x-nexus.glyph name="download" class="h-4 w-4 text-slate-500 dark:text-slate-400" />
-                        Gerar PDF
-                    </a>
-                @else
-                    <button type="button" disabled aria-disabled="true" title="Agenda de janeiro a dezembro de {{ $pdfYear }}" class="{{ $toolBtnOff }} w-full sm:w-auto">
-                        <x-nexus.glyph name="download" class="h-4 w-4" />
-                        Gerar PDF
-                    </button>
-                @endif
+        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end" data-tour="agenda-tools">
+            @if ($reportUrl)
+                <a href="{{ $reportUrl }}" wire:navigate class="{{ $toolBtn }} w-full sm:w-auto" title="Gerar, revisar e aprovar o caderno de {{ $reportYear }} na Secretaria">
+                    <x-nexus.glyph name="document" class="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                    Relatório na Secretaria
+                </a>
+            @endif
+            @if ($canBulkDelete)
+                <a href="{{ route('agenda.events.bulk-delete') }}" wire:navigate class="{{ $toolBtn }} w-full sm:w-auto" title="Buscar e excluir vários eventos de uma vez, ou achar duplicados">
+                    <x-nexus.glyph name="trash" class="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                    Excluir em lote / duplicados
+                </a>
+            @endif
+            @if ($canBulkEdit)
+                <a href="{{ route('agenda.events.bulk-edit') }}" wire:navigate class="{{ $toolBtn }} w-full sm:w-auto" title="Marcar vários eventos e mudar de uma vez o público na lista de batismos, a estrutura ou os avisos">
+                    <x-nexus.glyph name="pencil" class="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                    Editar em lote
+                </a>
             @endif
             @if ($canCreate)
                 @if ($activeRegional)
@@ -89,7 +95,7 @@
     @endif
 
     @if ($showPeriod)
-        <div class="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-2 shadow-sm sm:flex-row sm:items-center dark:border-slate-800/80 dark:bg-slate-950">
+        <div class="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-2 shadow-sm sm:flex-row sm:items-center dark:border-slate-800/80 dark:bg-slate-950" data-tour="agenda-period">
             <div class="flex items-center gap-1">
                 <button type="button" wire:click="previousPeriod" aria-label="Período anterior" title="Anterior" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-200 dark:hover:bg-slate-900">
                     <x-nexus.glyph name="chevron-left" class="h-5 w-5" />
@@ -112,10 +118,31 @@
                     <button type="button" wire:click="setCalSpan(15)" class="{{ $segBtn }} {{ (int) $calSpan === 15 ? $segOn : $segOff }}">15 dias</button>
                 </div>
             @endif
+            @if ($view === 'list')
+                <div class="flex flex-wrap items-end gap-2" role="group" aria-label="Período da lista">
+                    <label class="flex flex-col text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        De
+                        <input type="date" wire:model.live.debounce.500ms="dateFrom" class="mt-1 min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100" />
+                    </label>
+                    <label class="flex flex-col text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        Até
+                        <input type="date" wire:model.live.debounce.500ms="dateUntil" class="mt-1 min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100" />
+                    </label>
+                    @if ($dateFrom !== '' || $dateUntil !== '')
+                        <button type="button" wire:click="clearPeriod" class="{{ $toolBtn }} px-3">
+                            <x-nexus.glyph name="undo" class="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                            Ano inteiro
+                        </button>
+                    @endif
+                </div>
+            @endif
         </div>
+        @if ($view === 'list' && $periodError !== '')
+            <x-nexus.alert tone="warning">{{ $periodError }}</x-nexus.alert>
+        @endif
     @endif
 
-    <div class="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4 lg:flex-row lg:flex-wrap lg:items-end dark:border-slate-800/80 dark:bg-slate-950">
+    <div class="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4 lg:flex-row lg:flex-wrap lg:items-end dark:border-slate-800/80 dark:bg-slate-950" data-tour="agenda-filters">
         <div class="w-full lg:max-w-sm lg:flex-1">
             <label for="event-search" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Buscar eventos</label>
             <div class="relative mt-1">
@@ -214,7 +241,7 @@
     @endif
 
     @if ($pendingEvents !== [])
-        <section aria-labelledby="pending-events-heading" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/40">
+        <section aria-labelledby="pending-events-heading" data-tour="agenda-pending" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/40">
             <h2 id="pending-events-heading" class="flex items-center gap-2 text-sm font-semibold text-amber-950 dark:text-amber-100">
                 <x-nexus.glyph name="alert" class="h-4 w-4 shrink-0" />
                 Para aprovar
@@ -233,7 +260,7 @@
         </section>
     @endif
 
-    <div wire:loading.class="opacity-50" @class(['space-y-4', 'w-full min-w-0' => in_array($view, ['week', 'month', 'year'], true)])>
+    <div wire:loading.class="opacity-50" data-tour="agenda-results" @class(['space-y-4', 'w-full min-w-0' => in_array($view, ['week', 'month', 'year'], true)])>
         @if ($listMode === 'series')
             @include('livewire.agenda.partials.event-series')
         @else

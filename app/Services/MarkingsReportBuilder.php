@@ -95,7 +95,7 @@ class MarkingsReportBuilder
 
         $query = Event::query()
             ->with(['eventType', 'location', 'roleAssignments.roleTemplate', 'roleAssignments.user'])
-            ->whereNotIn('status', ['cancelled', 'rejected'])
+            ->notCancelled()
             ->whereBetween('starts_at', [$from, $to]);
 
         $query->where(function ($outer) use ($defaultSlugs, $extraSlugs) {

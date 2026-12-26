@@ -1,11 +1,15 @@
+<div data-tour="access-page">
+@can('viewAny', \App\Models\AccessRequest::class)
+    <x-nexus.screen-tour id="access-requests" class="mb-2" />
+@endcan
 <x-ui.card title="{{ __('Pedidos de acesso') }}">
-    <div class="mb-4">
+    <div class="mb-4" data-tour="access-note">
         <label for="access-review-note" class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ __('Justificativa (obrigatória)') }}</label>
         <textarea id="access-review-note" wire:model="review_note" rows="2" class="mt-1 w-full min-h-[44px] rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-950"></textarea>
         @error('review_note') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
     </div>
 
-    <div class="hidden overflow-x-auto md:block">
+    <div class="hidden overflow-x-auto md:block" data-tour="access-list">
         <table class="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-800">
             <thead class="bg-slate-50 text-left text-xs font-semibold uppercase dark:bg-slate-900">
                 <tr>
@@ -37,7 +41,7 @@
                         <td class="px-3 py-2 align-top">{{ $r->department_name ?: ($r->publicDepartment?->name ?? '—') }}</td>
                         <td class="px-3 py-2 align-top">{{ $r->authorizer_name ?: '—' }}</td>
                         <td class="px-3 py-2 align-top"><x-ui.badge>{{ $r->status }}</x-ui.badge></td>
-                        <td class="px-3 py-2 text-right align-top space-x-2">
+                        <td class="px-3 py-2 text-right align-top space-x-2" data-tour="access-decide">
                             @if ($r->status === 'pending')
                                 <button type="button" wire:click="approve({{ $r->id }})" class="min-h-[44px] text-emerald-600 hover:underline">{{ __('Aprovar') }}</button>
                                 <button type="button" wire:click="reject({{ $r->id }})" class="min-h-[44px] text-rose-600 hover:underline">{{ __('Rejeitar') }}</button>
@@ -52,13 +56,13 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6"><x-nexus.empty-state :title="__('Sem pedidos')" :description="__('Pedidos públicos de acesso aparecem aqui.')" /></td></tr>
+                    <tr><td colspan="6" data-tour="access-empty"><x-nexus.empty-state :title="__('Sem pedidos')" :description="__('Pedidos públicos de acesso aparecem aqui.')" /></td></tr>
                 @endforelse
             </tbody>
         </table>
     </div>
 
-    <div class="space-y-3 md:hidden">
+    <div class="space-y-3 md:hidden" data-tour="access-list">
         @forelse ($requests as $r)
             <article wire:key="arm-{{ $r->id }}" class="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <div class="flex items-start justify-between gap-3">
@@ -92,9 +96,10 @@
                 @endif
             </article>
         @empty
-            <x-nexus.empty-state :title="__('Sem pedidos')" :description="__('Pedidos públicos de acesso aparecem aqui.')" />
+            <div data-tour="access-empty"><x-nexus.empty-state :title="__('Sem pedidos')" :description="__('Pedidos públicos de acesso aparecem aqui.')" /></div>
         @endforelse
     </div>
 
     <div class="mt-4">{{ $requests->links() }}</div>
 </x-ui.card>
+</div>

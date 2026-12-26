@@ -6,7 +6,7 @@
 @endphp
 
 @if ($report && $annotationGroups->isNotEmpty())
-    <section id="ajustes-apontados" aria-labelledby="annotations-heading" class="scroll-mt-24 rounded-xl border border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-950">
+    <section id="ajustes-apontados" data-tour="baptism-annotations" aria-labelledby="annotations-heading" class="scroll-mt-24 rounded-xl border border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-950">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex min-w-0 items-start gap-3">
                 <span class="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-200">{!! $pinIcon !!}</span>

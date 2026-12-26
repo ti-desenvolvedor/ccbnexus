@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\BaptismListReport;
 use App\Models\BaptismListReportItem;
 use App\Support\SimpleRichText;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
 class BaptismListDocumentBlocks
@@ -66,7 +67,28 @@ class BaptismListDocumentBlocks
 
     public static function issueDateLabel(BaptismListReport $report): string
     {
-        return $report->issue_date->locale('pt_BR')->translatedFormat('d \\d\\e F \\d\\e Y');
+        return self::displayDate($report)->locale('pt_BR')->translatedFormat('d \\d\\e F \\d\\e Y');
+    }
+
+    /**
+     * Data impressa na lista. Em revisão: a data da lista ou hoje, se ela já passou.
+     * Aprovada: fica fixa na data da lista ou na da aprovação, a que for mais tarde.
+     * A issue_date gravada não muda (identifica a lista e as revisões).
+     */
+    public static function displayDate(BaptismListReport $report): Carbon
+    {
+        $issue = Carbon::parse($report->issue_date->toDateString());
+        if ($report->status === BaptismListReport::STATUS_DRAFT) {
+            return $issue->max(BaptismListPastDates::today());
+        }
+
+        $approvedAt = $report->meta['publication']['approved_at'] ?? null;
+        if (! $approvedAt) {
+            return $issue;
+        }
+        $approvedDay = Carbon::parse(Carbon::parse($approvedAt)->timezone(self::DISPLAY_TIMEZONE)->toDateString());
+
+        return $issue->max($approvedDay);
     }
 
     public static function librasIconPath(): string
@@ -242,9 +264,20 @@ class BaptismListDocumentBlocks
                     continue;
                 }
                 $firstMonth = self::monthFromPayload($items->first()->payload ?? []);
-                $blocks[] = BaptismListSectionModels::config($report, $key)['model'] === BaptismListSectionModels::TEXT
-                    ? self::textBlock($report, $key, $sectionTitle, $items, false)
-                    : self::tableBlock($report, $key, $sectionTitle, $items, $firstMonth, true);
+                $asText = BaptismListSectionModels::config($report, $key)['model'] === BaptismListSectionModels::TEXT;
+                foreach (BaptismListSectionModels::audienceGroups($report, $key, $items) as $index => $group) {
+                    $title = $index === 0 ? $sectionTitle : '';
+                    $block = $asText
+                        ? self::textBlock($report, $key, $title, $group['items'], false)
+                        : self::tableBlock($report, $key, $title, $group['items'], $firstMonth, true);
+                    if ($index > 0) {
+                        $block['banner'] = false;
+                        $block['continued'] = true;
+                    } else {
+                        $block['count'] = $items->count();
+                    }
+                    $blocks[] = $block;
+                }
             } elseif (in_array($key, $narrativeSections, true)) {
                 $parts = [];
                 $html = self::headingHtml($sectionTitle, ! $regionalGrouped);
@@ -350,6 +383,7 @@ class BaptismListDocumentBlocks
     private static function singleBlocks(BaptismListReport $report, string $key, string $sectionTitle, Collection $items): array
     {
         $asText = BaptismListSectionModels::config($report, $key)['model'] === BaptismListSectionModels::TEXT;
+
         return $items->values()->map(function (BaptismListReportItem $item) use ($report, $key, $sectionTitle, $asText) {
             $title = trim((string) ($item->payload['title'] ?? '')) ?: $sectionTitle;
 
@@ -371,9 +405,10 @@ class BaptismListDocumentBlocks
         $config = BaptismListSectionModels::config($report, $key);
         $intro = null;
         if ($withDescription) {
-            $intro = ($single ? self::plainDescription((string) ($items->first()->payload['description'] ?? '')) : null)
+            $intro = ($single ? self::ownDescription((string) ($items->first()->payload['description'] ?? '')) : null)
                 ?? BaptismListSectionModels::description($report, $key, $items);
         }
+        $introHtml = $intro ? SimpleRichText::toHtml($intro) : '';
         $lines = $items->map(fn (BaptismListReportItem $item) => self::eventLine($item->payload ?? [], $config['marking']))
             ->filter()->values()->all();
 
@@ -385,12 +420,12 @@ class BaptismListDocumentBlocks
                 $html .= '<p class="note">'.e($line).'</p>';
             }
             if ($intro) {
-                $parts[] = ['kind' => 'plain', 'text' => $intro];
-                $html .= '<p class="note">'.e($intro).'</p>';
+                $parts[] = ['kind' => 'html', 'html' => $introHtml];
+                $html .= '<div class="note">'.$introHtml.'</div>';
             }
         } else {
-            $parts[] = ['kind' => 'list', 'lead' => (string) $intro, 'items' => $lines];
-            $html .= ($intro ? '<p class="note">'.e($intro).'</p>' : '')
+            $parts[] = ['kind' => 'list', 'lead' => (string) $intro, 'lead_html' => $introHtml, 'items' => $lines];
+            $html .= ($intro ? '<div class="note">'.$introHtml.'</div>' : '')
                 .'<ul class="slots">'.implode('', array_map(fn ($l) => '<li>'.e($l).'</li>', $lines)).'</ul>';
         }
 
@@ -445,14 +480,15 @@ class BaptismListDocumentBlocks
         $withIntro = $config['model'] === BaptismListSectionModels::TABLE_DESCRIPTION && $withDescription;
         $intro = null;
         if ($withIntro && $single) {
-            $intro = self::plainDescription((string) ($items->first()->payload['description'] ?? ''));
+            $intro = self::ownDescription((string) ($items->first()->payload['description'] ?? ''));
         }
         if ($withIntro && $intro === null) {
             $intro = BaptismListSectionModels::description($report, $key, $items);
         }
         if ($intro === null && $configKey !== null && $config['model'] === BaptismListSectionModels::TABLE_DESCRIPTION) {
-            $intro = self::plainDescription((string) ($items->first()->payload['description'] ?? ''));
+            $intro = self::ownDescription((string) ($items->first()->payload['description'] ?? ''));
         }
+        $introHtml = $intro ? SimpleRichText::toHtml($intro) : '';
         $rows = self::tableRows($items, $firstMonth, $config['marking'], $grouped);
         $note = ($key === 'ensaios' && $items->contains(fn ($i) => ! empty($i->payload['has_libras'])))
             ? 'Com tradução simultânea em Libras (Língua Brasileira de Sinais)'
@@ -460,7 +496,7 @@ class BaptismListDocumentBlocks
 
         $html = self::headingHtml($title, $single);
         if ($intro) {
-            $html .= '<p class="intro">'.e($intro).'</p>';
+            $html .= '<div class="intro">'.$introHtml.'</div>';
         }
         $html .= '<table class="list">'.implode('', array_column($rows, 'html')).'</table>';
         if ($note) {
@@ -475,6 +511,7 @@ class BaptismListDocumentBlocks
             'title' => $title,
             'banner' => ! $single,
             'intro' => $intro,
+            'intro_html' => $introHtml,
             'marking' => $config['marking'],
             'rows' => $rows,
             'note' => $note,
@@ -488,22 +525,25 @@ class BaptismListDocumentBlocks
      */
     private static function headingHtml(string $title, bool $single): string
     {
+        if ($title === '') {
+            return '';
+        }
         if ($single) {
-            return $title === '' ? '' : '<p class="meeting-title">'.e($title).'</p>';
+            return '<p class="meeting-title">'.e($title).'</p>';
         }
 
         return '<h2 class="section">'.e($title).'</h2>';
     }
 
-    private static function plainDescription(string $text): ?string
+    private static function ownDescription(string $text): ?string
     {
         $text = trim($text);
         if ($text === '') {
             return null;
         }
-        $plain = trim(strip_tags(SimpleRichText::containsMarkup($text) ? SimpleRichText::toHtml($text) : $text));
+        $plain = trim(html_entity_decode(strip_tags(SimpleRichText::toHtml($text))));
 
-        return $plain === '' ? null : $plain;
+        return $plain === '' ? null : $text;
     }
 
     /**

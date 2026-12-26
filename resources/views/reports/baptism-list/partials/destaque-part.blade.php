@@ -4,7 +4,9 @@
 @if ($part['kind'] === 'html')
     <div>{!! $part['html'] !!}</div>
 @elseif ($part['kind'] === 'list')
-    @if (($part['lead'] ?? '') !== '')
+    @if (($part['lead_html'] ?? '') !== '')
+        <div>{!! $part['lead_html'] !!}</div>
+    @elseif (($part['lead'] ?? '') !== '')
         <p>{{ $part['lead'] }}</p>
     @endif
     <ul>

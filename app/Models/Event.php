@@ -3,12 +3,15 @@
 namespace App\Models;
 
 use App\Services\Agenda\AgendaDisplayTitle;
+use App\Services\BaptismListAutoSync;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -17,6 +20,12 @@ class Event extends Model
 {
     use HasFactory;
     use LogsActivity;
+
+    protected static function booted(): void
+    {
+        static::saved(fn (self $event) => app(BaptismListAutoSync::class)->eventChanged($event));
+        static::deleted(fn (self $event) => app(BaptismListAutoSync::class)->eventChanged($event));
+    }
 
     protected $fillable = [
         'regional_id',
@@ -33,6 +42,7 @@ class Event extends Model
         'whatsapp_enabled',
         'include_on_baptism_list',
         'has_libras',
+        'report_color',
         'whatsapp_notice_template_id',
         'expected_attendees',
         'needs_sound_controller',
@@ -120,6 +130,16 @@ class Event extends Model
         return $this->belongsTo(WhatsAppNoticeTemplate::class, 'whatsapp_notice_template_id');
     }
 
+    public function whatsappNotices(): HasMany
+    {
+        return $this->hasMany(WhatsAppNotice::class);
+    }
+
+    public function latestWhatsAppNotice(): HasOne
+    {
+        return $this->hasOne(WhatsAppNotice::class)->latestOfMany();
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -128,6 +148,19 @@ class Event extends Model
     public function parent(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_event_id');
+    }
+
+    /**
+     * Cancelling or rejecting a series only changes the parent row, so its dates
+     * must be filtered by the parent status too.
+     *
+     * @param  list<string>  $excluded
+     */
+    public function scopeNotCancelled(Builder $query, array $excluded = ['cancelled', 'rejected']): Builder
+    {
+        return $query->whereNotIn($query->qualifyColumn('status'), $excluded)
+            ->where(fn (Builder $active) => $active->whereNull($query->qualifyColumn('parent_event_id'))
+                ->orWhereHas('parent', fn (Builder $parent) => $parent->whereNotIn('status', ['cancelled', 'rejected'])));
     }
 
     public function occurrences(): HasMany

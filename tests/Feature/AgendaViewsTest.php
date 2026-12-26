@@ -17,7 +17,7 @@ class AgendaViewsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_views_keep_filters_and_pdf_follows_the_open_view(): void
+    public function test_views_keep_filters_and_link_the_report_in_the_secretaria(): void
     {
         $this->seed(RolesAndPermissionsSeeder::class);
         $regional = Regional::query()->create([
@@ -53,6 +53,8 @@ class AgendaViewsTest extends TestCase
 
         $component = Livewire::actingAs($user)
             ->test(EventList::class)
+            ->assertSet('view', 'list')
+            ->set('view', 'month')
             ->set('search', 'Ocorrencia')
             ->set('cursor', '2026-10-20')
             ->assertSee('Semana')
@@ -64,13 +66,15 @@ class AgendaViewsTest extends TestCase
             ->assertSee('Quadros')
             ->assertSee('Conflitos')
             ->assertDontSee('Tabela')
-            ->assertSee('Gerar PDF')
+            ->assertDontSee('Gerar PDF')
+            ->assertSee('Relatório na Secretaria')
+            ->assertSeeHtml(e(route('secretaria.agenda-report', ['ano' => 2026])))
             ->assertSeeHtml('table-fixed')
             ->assertDontSee('Cancelado')
             ->assertDontSee('Rejeitado')
             ->assertSee('Ocorrencia de outubro')
             ->set('view', 'week')
-            ->assertDontSee('Gerar PDF')
+            ->assertSee('Relatório na Secretaria')
             ->assertSet('search', 'Ocorrencia')
             ->set('view', 'list')
             ->set('listMode', 'series')
@@ -79,28 +83,34 @@ class AgendaViewsTest extends TestCase
             ->assertSee('Serie pai')
             ->assertSee('Séries da regional, não o mês.')
             ->set('view', 'agenda')
-            ->assertDontSee('Gerar PDF')
             ->assertSee('Serie pai')
             ->set('listMode', 'occurrences')
-            ->assertSee('Gerar PDF')
-            ->assertSeeHtml('layout=agenda');
+            ->assertDontSee('Gerar PDF');
 
         $html = $component->html();
         $this->assertStringContainsString('openQuickEdit('.$occurrence->id.')', $html);
         $this->assertStringNotContainsString('openQuickEdit('.$parent->id.')', $html);
     }
 
-    public function test_pdf_button_stays_disabled_without_one_regional(): void
+    public function test_report_shortcut_only_for_who_can_see_reports(): void
     {
         $this->seed(RolesAndPermissionsSeeder::class);
-        Regional::query()->create(['name' => 'Regional A', 'slug' => 'regional-a', 'is_active' => true]);
+        $regional = Regional::query()->create(['name' => 'Regional A', 'slug' => 'regional-a', 'is_active' => true]);
         Regional::query()->create(['name' => 'Regional B', 'slug' => 'regional-b', 'is_active' => true]);
-        $user = User::factory()->create(['is_super_admin' => true]);
 
-        Livewire::actingAs($user)
+        Livewire::actingAs(User::factory()->create(['is_super_admin' => true]))
             ->test(EventList::class)
-            ->assertSee('Selecione uma regional no topo para gerar o PDF')
-            ->assertSeeHtml('aria-disabled="true"');
+            ->assertSee('Selecione uma regional no topo para sincronizar o calendário')
+            ->assertSee('Relatório na Secretaria');
+
+        $viewer = User::factory()->create(['regional_id' => $regional->id]);
+        $viewer->givePermissionTo('visualizar_evento');
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($viewer)
+            ->test(EventList::class)
+            ->assertDontSee('Relatório na Secretaria')
+            ->assertDontSee('Gerar PDF');
     }
 
     public function test_pending_events_are_listed_on_the_calendar_and_agenda(): void
@@ -127,6 +137,7 @@ class AgendaViewsTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(EventList::class)
+            ->set('view', 'month')
             ->set('cursor', '2026-10-12')
             ->assertSee('Para aprovar')
             ->assertSee('Culto para aprovar')
@@ -157,6 +168,7 @@ class AgendaViewsTest extends TestCase
 
         $component = Livewire::actingAs($user)
             ->test(EventList::class)
+            ->set('view', 'month')
             ->set('cursor', '2026-10-16')
             ->assertSee('Ocultar o que já passou')
             ->assertSee('Culto antigo')
@@ -293,6 +305,7 @@ class AgendaViewsTest extends TestCase
             ->assertSet('view', 'year')
             ->assertSet('listMode', 'occurrences')
             ->assertDontSee('Gerar PDF')
+            ->assertSee('Relatório na Secretaria')
             ->assertDontSeeHtml('>Séries</button>')
             ->assertSee('2026')
             ->assertSee('Calendário')
@@ -398,6 +411,66 @@ class AgendaViewsTest extends TestCase
             ->assertSee('Dias 8–10 de 10 com eventos')
             ->assertSee('Evento D08')
             ->assertDontSee('Evento D01');
+    }
+
+    public function test_list_shows_the_whole_year_and_filters_by_period(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $regional = Regional::query()->create(['name' => 'Regional A', 'slug' => 'regional-a', 'is_active' => true]);
+        $other = Regional::query()->create(['name' => 'Regional B', 'slug' => 'regional-b', 'is_active' => true]);
+        $user = User::factory()->create(['regional_id' => $regional->id, 'is_super_admin' => true]);
+        foreach ([
+            'Maria Rosa fevereiro' => [$regional, '2026-02-10'],
+            'Maria Rosa novembro' => [$regional, '2026-11-20'],
+            'Maria Rosa ano seguinte' => [$regional, '2027-01-05'],
+            'Maria Rosa outra regional' => [$other, '2026-03-01'],
+        ] as $title => [$owner, $day]) {
+            Event::query()->create([
+                'regional_id' => $owner->id,
+                'title' => $title,
+                'starts_at' => $day.' 19:00:00',
+                'ends_at' => $day.' 21:00:00',
+                'status' => 'published',
+                'created_by' => $user->id,
+            ]);
+        }
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)
+            ->test(EventList::class)
+            ->set('cursor', '2026-06-15')
+            ->call('setView', 'list')
+            ->set('search', 'maria rosa')
+            ->assertSee('Maria Rosa fevereiro')
+            ->assertSee('Maria Rosa novembro')
+            ->assertDontSee('Maria Rosa ano seguinte')
+            ->assertDontSee('Maria Rosa outra regional')
+            ->assertSeeHtml('title="Duplicar"')
+            ->assertSeeHtml('<span class="sr-only xl:not-sr-only">Duplicar</span>')
+            ->set('dateFrom', '2026-11-01')
+            ->set('dateUntil', '2027-01-31')
+            ->assertSee('01/11/2026 a 31/01/2027')
+            ->assertDontSee('Maria Rosa fevereiro')
+            ->assertSee('Maria Rosa novembro')
+            ->assertSee('Maria Rosa ano seguinte')
+            ->assertDontSee('Maria Rosa outra regional')
+            ->set('dateUntil', '2026-10-01')
+            ->assertSee('anterior a')
+            ->assertSee('Maria Rosa fevereiro')
+            ->assertDontSee('Maria Rosa ano seguinte')
+            ->set('dateUntil', '2027-12-31')
+            ->assertSee('no máximo 1 ano')
+            ->call('clearPeriod')
+            ->assertSet('dateFrom', '')
+            ->set('dateFrom', '2026-03-01')
+            ->assertSee('01/03/2026 a 31/12/2026')
+            ->assertSee('Maria Rosa novembro')
+            ->assertDontSee('Maria Rosa fevereiro')
+            ->call('nextPeriod')
+            ->assertSet('cursor', '2027-01-01')
+            ->assertSet('dateFrom', '')
+            ->assertSee('Maria Rosa ano seguinte')
+            ->assertDontSee('Maria Rosa novembro');
     }
 
     public function test_calendar_can_switch_to_fifteen_day_span(): void

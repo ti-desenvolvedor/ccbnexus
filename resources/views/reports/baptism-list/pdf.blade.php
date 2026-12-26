@@ -71,6 +71,9 @@
             font-size: {{ $bodyPt }}pt;
             color: #000;
             line-height: {{ $lineHeight }};
+            /* Sem isto o navegador só imprime os fundos se a pessoa marcar "Gráficos de segundo plano". */
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
         }
 
         .doc-title, .doc-sub, .provisional {

@@ -45,6 +45,7 @@ class HolidayImportTest extends TestCase
 
         $component = Livewire::actingAs($user)
             ->test(EventList::class)
+            ->set('view', 'month')
             ->set('cursor', '2026-07-09')
             ->call('importHolidays')
             ->assertSee('cadastrados para Embu das Artes (São Paulo)')
@@ -77,12 +78,14 @@ class HolidayImportTest extends TestCase
         session(['nexus.active_regional_id' => $sp->id]);
         Livewire::actingAs($user)
             ->test(EventList::class)
+            ->set('view', 'month')
             ->set('cursor', '2026-07-01')
             ->call('importHolidays');
 
         session(['nexus.active_regional_id' => $rj->id]);
         Livewire::actingAs($user)
             ->test(EventList::class)
+            ->set('view', 'month')
             ->set('cursor', '2026-07-01')
             ->assertDontSee('Revolução Constitucionalista')
             ->set('cursor', '2026-04-23')
@@ -110,6 +113,7 @@ class HolidayImportTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(EventList::class)
+            ->set('view', 'month')
             ->set('cursor', '2026-07-09')
             ->call('importHolidays')
             ->assertSee('Revolução Constitucionalista')
@@ -128,6 +132,7 @@ class HolidayImportTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(EventList::class)
+            ->set('view', 'month')
             ->set('cursor', '2026-07-09')
             ->call('importHolidays')
             ->assertSee('feriado estadual não aparece')
@@ -146,6 +151,7 @@ class HolidayImportTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(EventList::class)
+            ->set('view', 'month')
             ->set('cursor', '2026-07-09')
             ->call('importHolidays');
 
@@ -175,6 +181,7 @@ class HolidayImportTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(EventList::class)
+            ->set('view', 'month')
             ->set('cursor', '2026-11-08')
             ->assertSee('ENEM — 1º dia')
             ->set('view', 'list')
@@ -271,6 +278,7 @@ class HolidayImportTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(EventList::class)
+            ->set('view', 'month')
             ->set('cursor', '2027-01-02')
             ->assertSee('Ensaio mensal');
 

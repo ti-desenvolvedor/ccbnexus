@@ -8,13 +8,6 @@ use App\Models\Regional;
 use App\Models\User;
 use App\Support\PasswordStrength;
 use Carbon\Carbon;
-use Database\Seeders\CcbReferenceDataSeeder;
-use Database\Seeders\EmbuMarkings2027Seeder;
-use Database\Seeders\EventTypeAudiencePresetSeeder;
-use Database\Seeders\RegionalBaptismListNoticesSeeder;
-use Database\Seeders\RegionalEmbuArtesAgenda2026Seeder;
-use Database\Seeders\RegionalEmbuArtesAgenda2027Seeder;
-use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -27,17 +20,13 @@ class SeedEmbuAgendaCommand extends Command
                             {--deactivate-demo : Alias compatível (demo desativada por defeito)}
                             {--no-reset-admin-password : Não regrava a senha do admin a partir do .env}';
 
-    protected $description = 'Semeia tipos + Agenda Excel 2026/2027 Embu, aponta admins e desativa a demo.';
+    protected $description = 'Semeia tipos + Agenda Excel 2026/2027 Embu (só se ainda não rodaram), aponta admins e desativa a demo.';
 
     public function handle(): int
     {
-        $this->call('db:seed', ['--class' => RolesAndPermissionsSeeder::class, '--force' => true]);
-        $this->call('db:seed', ['--class' => CcbReferenceDataSeeder::class, '--force' => true]);
-        $this->call('db:seed', ['--class' => EventTypeAudiencePresetSeeder::class, '--force' => true]);
-        $this->call('db:seed', ['--class' => RegionalEmbuArtesAgenda2026Seeder::class, '--force' => true]);
-        $this->call('db:seed', ['--class' => RegionalEmbuArtesAgenda2027Seeder::class, '--force' => true]);
-        $this->call('db:seed', ['--class' => RegionalBaptismListNoticesSeeder::class, '--force' => true]);
-        $this->call('db:seed', ['--class' => EmbuMarkings2027Seeder::class, '--force' => true]);
+        if ($this->call('nexus:seed-catalog') !== self::SUCCESS) {
+            return self::FAILURE;
+        }
 
         $embu = Regional::query()->where('slug', 'embu-das-artes')->first();
         if (! $embu) {

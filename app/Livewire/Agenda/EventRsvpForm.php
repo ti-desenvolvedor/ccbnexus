@@ -4,6 +4,7 @@ namespace App\Livewire\Agenda;
 
 use App\Models\Event;
 use App\Models\EventRsvp;
+use App\Support\AgendaListReturn;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
@@ -134,7 +135,7 @@ class EventRsvpForm extends Component
         );
 
         session()->flash('status', __('Confirmação guardada.'));
-        $this->redirect(route('agenda.events.index'), navigate: true);
+        $this->redirect(AgendaListReturn::url(), navigate: true);
     }
 
     /**

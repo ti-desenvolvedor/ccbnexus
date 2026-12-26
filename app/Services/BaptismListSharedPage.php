@@ -9,7 +9,7 @@ use Carbon\Carbon;
 
 /**
  * Página pública de revisão: as mesmas folhas A4 da pré-visualização, com barra de topo,
- * marca d'água (tela e papel) e bloqueio de seleção/cópia. Não há ficheiro para baixar.
+ * marca d'água (na tela; no papel só na prévia) e bloqueio de seleção/cópia. Não há ficheiro para baixar.
  */
 class BaptismListSharedPage
 {

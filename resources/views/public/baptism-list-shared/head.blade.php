@@ -488,6 +488,9 @@
             height: 297mm;
             min-height: 0 !important;
         }
+        @if ($approved)
+            .sheet-page::after { content: none !important; display: none !important; }
+        @endif
     }
 </style>
 <script nonce="{{ $nonce }}">

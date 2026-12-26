@@ -40,6 +40,62 @@ class EventFormAttendantTest extends TestCase
         $this->assertSame($servant->id, data_get($assignment?->meta, 'ministry_servant_id'));
     }
 
+    public function test_saving_returns_to_the_list_with_the_same_filters(): void
+    {
+        [$user, , $event] = $this->seedEvent();
+        $list = route('agenda.events.index').'?view=list&typeFilter=6&search=maria+rosa';
+
+        Livewire::withHeaders(['Referer' => $list])
+            ->actingAs($user)
+            ->test(EventForm::class, ['event' => $event])
+            ->assertSee('href="'.e($list).'"', false)
+            ->call('saveDraft')
+            ->assertHasNoErrors()
+            ->assertRedirect($list);
+    }
+
+    public function test_a_referer_outside_the_agenda_list_is_ignored(): void
+    {
+        [$user, , $event] = $this->seedEvent();
+
+        foreach (['https://evil.example.com/agenda/events?view=list', route('dashboard').'?view=list'] as $referer) {
+            Livewire::withHeaders(['Referer' => $referer])
+                ->actingAs($user)
+                ->test(EventForm::class, ['event' => $event])
+                ->call('saveDraft')
+                ->assertHasNoErrors()
+                ->assertRedirect(route('agenda.events.index'));
+        }
+    }
+
+    public function test_the_report_color_is_saved_and_only_from_the_palette(): void
+    {
+        [$user, , $event] = $this->seedEvent();
+
+        Livewire::actingAs($user)
+            ->test(EventForm::class, ['event' => $event])
+            ->set('report_color', 'roxo-neon')
+            ->call('saveDraft')
+            ->assertHasErrors(['report_color'])
+            ->assertSet('tab', 'people');
+        $this->assertNull($event->fresh()->report_color);
+
+        Livewire::actingAs($user)
+            ->test(EventForm::class, ['event' => $event])
+            ->set('report_color', 'blue')
+            ->call('saveDraft')
+            ->assertHasNoErrors();
+        $this->assertSame('blue', $event->fresh()->report_color);
+
+        Livewire::actingAs($user)
+            ->test(EventForm::class, ['event' => $event->fresh()])
+            ->assertSet('report_color', 'blue')
+            ->set('report_color', '')
+            ->call('saveDraft')
+            ->assertHasNoErrors();
+        $this->assertNull($event->fresh()->report_color);
+    }
+
     public function test_clearing_the_select_removes_the_marking(): void
     {
         [$user, $regional, $event] = $this->seedEvent();
@@ -68,8 +124,11 @@ class EventFormAttendantTest extends TestCase
         Livewire::actingAs($user)
             ->test(EventForm::class, ['event' => $event->fresh()])
             ->assertSet('ministry_servant_id', (string) $servant->id)
+            ->set('tab', 'main')
+            ->assertSee('Quem atende')
+            ->assertSee('Maria dos Santos')
             ->set('tab', 'people')
-            ->assertSee('Maria dos Santos');
+            ->assertDontSee('Quem atende');
     }
 
     public function test_an_unknown_free_text_name_stays_until_a_person_is_chosen(): void
@@ -83,7 +142,7 @@ class EventFormAttendantTest extends TestCase
         Livewire::actingAs($user)
             ->test(EventForm::class, ['event' => $event->fresh()])
             ->assertSet('ministry_servant_id', 'legacy')
-            ->set('tab', 'people')
+            ->set('tab', 'main')
             ->assertSee('Nome antigo (nome livre')
             ->call('saveDraft')
             ->assertHasNoErrors();

@@ -77,9 +77,11 @@ class AgendaSeriesSummaryPdfCommand extends Command
 
         ini_set('memory_limit', '512M');
 
-        Pdf::loadView($view, $document)
-            ->setPaper('a4', 'portrait')
-            ->save($output);
+        $pdf = Pdf::loadView($view, $document)->setPaper('a4', 'portrait');
+        if ($view === 'reports.agenda.year-book') {
+            $pdf->setOption('font_height_ratio', AgendaYearBook::PDF_FONT_HEIGHT_RATIO);
+        }
+        $pdf->save($output);
 
         $this->info($output);
         $this->line($note);

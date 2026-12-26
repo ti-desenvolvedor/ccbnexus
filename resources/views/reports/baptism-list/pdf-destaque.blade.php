@@ -11,7 +11,7 @@
     $blocks = BaptismListDocumentBlocks::build($report, $sectionMap);
     $isDraft = ($report->status ?? null) === \App\Models\BaptismListReport::STATUS_DRAFT;
     $regionalName = trim((string) ($report->regional?->name ?? ''));
-    $issue = $report->issue_date->copy()->locale('pt_BR');
+    $issue = BaptismListDocumentBlocks::displayDate($report)->locale('pt_BR');
     $months = [1 => 'JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 
     // Cada tipo de evento tem a sua cor, para o leitor achar a secção sem ler o título.
@@ -283,7 +283,7 @@
         @elseif (in_array($block['type'], ['list', 'intro_list'], true))
             @php
                 $events = array_map($event, $block['rows']);
-                $count = count($events);
+                $count = $block['count'] ?? count($events);
                 $byMonth = [];
                 foreach ($events as $e) {
                     $lastMonth = $byMonth === [] ? null : $byMonth[array_key_last($byMonth)]['month'];
@@ -299,14 +299,16 @@
                     @php $rows = array_chunk($group['events'], 3); @endphp
                     <div class="keep">
                         @if ($monthIndex === 0)
-                            <table class="section-head">
-                                <tr>
-                                    <td><h2>{{ $block['title'] }}</h2></td>
-                                    <td class="count">{{ $count === 1 ? '1 data' : $count.' datas' }}</td>
-                                </tr>
-                            </table>
+                            @if (empty($block['continued']))
+                                <table class="section-head">
+                                    <tr>
+                                        <td><h2>{{ $block['title'] }}</h2></td>
+                                        <td class="count">{{ $count === 1 ? '1 data' : $count.' datas' }}</td>
+                                    </tr>
+                                </table>
+                            @endif
                             @if (! empty($block['intro']))
-                                <p class="intro">{{ $block['intro'] }}</p>
+                                <div class="intro">{!! $block['intro_html'] ?? e($block['intro']) !!}</div>
                             @endif
                         @endif
                         @if ($showMonths)

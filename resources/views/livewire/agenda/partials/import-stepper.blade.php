@@ -9,7 +9,7 @@
     $done = $batch?->status === 'completed';
 @endphp
 
-<ol class="grid grid-cols-4 gap-2" aria-label="Etapas da importação">
+<ol class="grid grid-cols-4 gap-2" aria-label="Etapas da importação" data-tour="import-steps">
     @foreach ($items as $n => [$label, $hint])
         @php
             $isDone = $n < $step || ($done && $n === 4);

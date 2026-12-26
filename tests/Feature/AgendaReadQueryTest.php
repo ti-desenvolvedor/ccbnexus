@@ -12,6 +12,7 @@ use App\Services\Agenda\AgendaReadCriteria;
 use App\Services\Agenda\AgendaReadQuery;
 use App\Services\Agenda\AgendaReadResult;
 use App\Services\Agenda\AgendaYearBook;
+use App\Services\Agenda\AgendaYearLayout;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -296,7 +297,7 @@ class AgendaReadQueryTest extends TestCase
         $this->assertSame(['Janeiro A', 'Dezembro A'], $this->pluck($result));
         $this->assertFalse($result->truncated);
 
-        $layout = app(\App\Services\Agenda\AgendaYearLayout::class);
+        $layout = app(AgendaYearLayout::class);
         $board = $layout->board($result);
         $this->assertCount(12, $board);
         $this->assertSame(1, $board[0]['month']);
@@ -361,15 +362,9 @@ class AgendaReadQueryTest extends TestCase
         $this->assertCount(3, $day['events']);
         $this->assertSame(1, $day['more']);
 
-        $response = $this->actingAs($user)
-            ->get(route('agenda.events.pdf', ['cursor' => '2026-10-20', 'layout' => 'agenda']));
-
-        $response->assertOk();
-        $this->assertStringContainsString('application/pdf', (string) $response->headers->get('content-type'));
-        $this->assertStringContainsString(
-            'agenda-'.$a->slug.'-2026.pdf',
-            (string) $response->headers->get('content-disposition'),
-        );
+        $this->actingAs($user)
+            ->get(route('agenda.events.pdf', ['cursor' => '2026-10-20', 'layout' => 'agenda']))
+            ->assertRedirect(route('secretaria.agenda-report', ['ano' => 2026]));
     }
 
     public function test_year_book_has_cover_index_listing_and_every_month(): void
@@ -420,8 +415,19 @@ class AgendaReadQueryTest extends TestCase
         $october = collect($document['pages'])->first(fn ($page) => $page['kind'] === 'month' && $page['name'] === 'Outubro' && ! $page['continued']);
         $this->assertFalse($october['empty']);
         $this->assertNotEmpty($october['calendar']);
+        $this->assertTrue($october['hasBusy']);
+        $busyDays = collect($october['calendar'])->flatten(1)
+            ->filter(fn (array $day): bool => $day['inMonth'] && $day['busy'])
+            ->pluck('day')->values()->all();
+        $this->assertSame([17], $busyDays);
+
+        $january = collect($document['pages'])->first(fn ($page) => $page['kind'] === 'month' && $page['name'] === 'Janeiro' && ! $page['continued']);
+        $this->assertFalse($january['hasBusy']);
 
         $html = view('reports.agenda.year-book', $document)->render();
+        $this->assertStringContainsString('<span class="mark busy">17</span>', $html);
+        $this->assertSame(2, substr_count($html, 'Dia com compromisso'));
+        $this->assertStringNotContainsString('Compromisso em feriado', $html);
         $this->assertStringContainsString('Anotações', $html);
         $this->assertStringContainsString('Fim', $html);
         $this->assertStringContainsString('Cada evento aparece uma vez', $html);
@@ -520,15 +526,13 @@ class AgendaReadQueryTest extends TestCase
         $this->assertTrue($closed->seriesHasEnded());
     }
 
-    public function test_pdf_http_without_regional_is_a_short_page(): void
+    public function test_old_pdf_link_with_bad_cursor_lands_on_the_current_year(): void
     {
         $this->regionals();
-        $user = $this->superAdmin();
 
-        $this->actingAs($user)
-            ->get(route('agenda.events.pdf', ['cursor' => '2026-10-16']))
-            ->assertStatus(422)
-            ->assertSee('Selecione uma regional no topo e volte a gerar o PDF.');
+        $this->actingAs($this->superAdmin())
+            ->get(route('agenda.events.pdf', ['cursor' => 'nao-e-data']))
+            ->assertRedirect(route('secretaria.agenda-report', ['ano' => now()->year]));
     }
 
     /**

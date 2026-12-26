@@ -99,7 +99,7 @@ class BaptismListSectionModelsTest extends TestCase
         $batismos = $this->block($report, 'batismos');
         $this->assertSame('intro_list', $batismos['type']);
         $this->assertSame(self::DESCRIPTION, $batismos['intro']);
-        $this->assertStringContainsString('<p class="intro">'.e(self::DESCRIPTION).'</p>', $batismos['html']);
+        $this->assertStringContainsString('<div class="intro">'.e(self::DESCRIPTION).'</div>', $batismos['html']);
         $this->assertStringNotContainsString('<td class="att">', $batismos['html']);
         $this->assertStringContainsString('<td class="att">', $this->block($report, 'rma')['html']);
 
@@ -114,6 +114,70 @@ class BaptismListSectionModelsTest extends TestCase
         $this->assertSame(self::DESCRIPTION, BaptismListSectionModels::config($revision, 'batismos')['description']);
         $this->assertFalse(BaptismListSectionModels::config($revision, 'batismos')['marking']);
         $this->assertTrue(BaptismListSectionModels::config($revision, 'rma')['marking']);
+    }
+
+    public function test_section_model_saved_as_regional_default_seeds_only_new_lists_of_that_regional(): void
+    {
+        [$regional, $user, $report] = $this->bulletin();
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->assertSee('Modelo e marcação são o padrão da regional.')
+            ->call('setSectionModel', 'batismos', BaptismListSectionModels::TABLE_DESCRIPTION)
+            ->call('setSectionMarking', 'batismos', false)
+            ->assertSee('Definir como padrão')
+            ->call('saveSectionModelDefault', 'batismos')
+            ->assertDispatched('nexus-toast', message: 'Batismos: modelo e marcação definidos como padrão. As próximas listas da regional começam assim.', tone: 'success');
+
+        $this->assertSame(
+            ['batismos' => ['model' => BaptismListSectionModels::TABLE_DESCRIPTION, 'marking' => false]],
+            BaptismListSectionModels::regionalDefaults($regional->id),
+        );
+        $this->assertSame(1, Activity::query()->where('event', 'section_model_default_updated')->where('subject_id', $report->id)->count());
+
+        $builder = app(BaptismListReportBuilder::class);
+        $next = $builder->generateOrSync($regional->id, Carbon::parse('2026-11-15'), $user);
+        $this->assertSame(BaptismListSectionModels::TABLE_DESCRIPTION, BaptismListSectionModels::config($next, 'batismos')['model']);
+        $this->assertFalse(BaptismListSectionModels::config($next, 'batismos')['marking']);
+        $this->assertSame(BaptismListSectionModels::defaultMarking('rma'), BaptismListSectionModels::config($next, 'rma')['marking']);
+
+        $other = Regional::query()->create(['name' => 'Outra', 'slug' => 'outra-'.uniqid(), 'is_active' => true]);
+        $foreign = $builder->generateOrSync($other->id, Carbon::parse('2026-11-15'), $user);
+        $this->assertSame(BaptismListSectionModels::TABLE, BaptismListSectionModels::config($foreign, 'batismos')['model']);
+
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->set('reportId', $report->id)
+            ->call('setSectionModel', 'batismos', BaptismListSectionModels::TABLE)
+            ->call('setSectionMarking', 'batismos', true)
+            ->call('saveSectionModelDefault', 'batismos');
+
+        $this->assertSame([], BaptismListSectionModels::regionalDefaults($regional->id));
+        $this->assertSame(BaptismListSectionModels::TABLE_DESCRIPTION, BaptismListSectionModels::config($next->fresh(), 'batismos')['model']);
+    }
+
+    public function test_regional_default_is_refused_to_viewer_and_other_regional(): void
+    {
+        [$regional, , $report] = $this->bulletin();
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        $viewer = User::factory()->create(['regional_id' => $regional->id]);
+        $viewer->givePermissionTo('visualizar_relatorios');
+        Livewire::actingAs($viewer)->test(BaptismListReportPage::class)
+            ->assertDontSee('Definir como padrão')
+            ->call('saveSectionModelDefault', 'batismos')
+            ->assertForbidden();
+
+        $other = Regional::query()->create(['name' => 'Outra', 'slug' => 'outra-'.uniqid(), 'is_active' => true]);
+        $outsider = User::factory()->create(['regional_id' => $other->id]);
+        $outsider->givePermissionTo(['editar_evento', 'visualizar_relatorios']);
+        session(['nexus.active_regional_id' => $other->id]);
+        Livewire::actingAs($outsider)->test(BaptismListReportPage::class)
+            ->set('reportId', $report->id)
+            ->call('saveSectionModelDefault', 'batismos')
+            ->assertForbidden();
+
+        $this->assertSame([], BaptismListSectionModels::regionalDefaults($regional->id));
+        $this->assertSame(0, Activity::query()->where('event', 'section_model_default_updated')->count());
     }
 
     public function test_back_to_default_values_clears_the_override(): void

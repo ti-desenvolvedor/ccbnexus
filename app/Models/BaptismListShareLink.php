@@ -76,6 +76,8 @@ class BaptismListShareLink extends Model
 
     public function url(): string
     {
-        return route('baptism-list.shared', $this->token);
+        return $this->kind === self::KIND_APPROVED
+            ? route('baptism-list.shared.approved', $this->token)
+            : route('baptism-list.shared', $this->token);
     }
 }

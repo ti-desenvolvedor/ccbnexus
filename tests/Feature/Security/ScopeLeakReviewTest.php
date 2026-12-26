@@ -4,6 +4,7 @@ namespace Tests\Feature\Security;
 
 use App\Livewire\Access\AccessRequestList;
 use App\Livewire\Agenda\ImportHistory;
+use App\Livewire\Agenda\WhatsAppNotificationsCenter;
 use App\Livewire\Secretaria\MarkingsReportPage;
 use App\Livewire\Secretaria\MinistryServantsPage;
 use App\Livewire\Secretaria\RegionalNoticeManager;
@@ -198,6 +199,26 @@ class ScopeLeakReviewTest extends TestCase
             $other->id,
             null,
         );
+    }
+
+    public function test_whatsapp_queue_does_not_leak_another_regional_event(): void
+    {
+        $home = $this->regional('Casa');
+        $other = $this->regional('Outra');
+        $user = $this->user($home, ['visualizar_evento', 'editar_evento', 'gerenciar_avisos']);
+        Event::query()->create([
+            'regional_id' => $other->id,
+            'title' => 'WhatsApp alheio',
+            'starts_at' => now()->addDay(),
+            'ends_at' => now()->addDay()->addHour(),
+            'status' => 'published',
+            'whatsapp_enabled' => true,
+        ]);
+        session(['nexus.active_regional_id' => $home->id]);
+
+        $this->actingAs($user);
+        Livewire::test(WhatsAppNotificationsCenter::class)
+            ->assertDontSee('WhatsApp alheio');
     }
 
     public function test_editor_cannot_create_share_link_for_another_regional_list(): void

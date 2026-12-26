@@ -111,9 +111,19 @@
                 </div>
 
                 <div class="flex flex-col gap-2 border-t border-slate-200 px-4 py-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between">
-                    <a href="{{ $this->fullEditorUrl() }}" wire:navigate class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800">
-                        {{ __('Abrir completo') }}
-                    </a>
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <a href="{{ $this->fullEditorUrl() }}" wire:navigate class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800">
+                            {{ __('Abrir completo') }}
+                        </a>
+                        @if ($eventId && in_array($mode, ['edit', 'occurrence'], true))
+                            @can('create', \App\Models\Event::class)
+                                <a href="{{ route('agenda.events.create', ['duplicar' => $eventId]) }}" wire:navigate class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800">
+                                    <x-nexus.glyph name="copy" class="h-4 w-4" />
+                                    {{ __('Duplicar') }}
+                                </a>
+                            @endcan
+                        @endif
+                    </div>
                     <div class="flex gap-2">
                         <button type="button" wire:click="close" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold sm:flex-none dark:border-slate-700">{{ __('Cancelar') }}</button>
                         <button type="submit" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700 sm:flex-none" wire:loading.attr="disabled">{{ __('Guardar') }}</button>

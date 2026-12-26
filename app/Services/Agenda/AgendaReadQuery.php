@@ -72,6 +72,25 @@ class AgendaReadQuery
         }
 
         [$start, $end] = $range;
+
+        if ($criteria->perPage !== null) {
+            $items = $query
+                ->orderBy('events.starts_at')
+                ->orderBy('events.id')
+                ->paginate($criteria->perPage, ['events.*'], 'page', max(1, $criteria->page));
+
+            return new AgendaReadResult(
+                items: $items,
+                mode: $criteria->mode,
+                window: $criteria->window,
+                rangeStart: $start,
+                rangeEnd: $end,
+                regionalId: $regionalId,
+                includesDrafts: $includesDrafts,
+                truncated: false,
+            );
+        }
+
         $rows = $query
             ->orderBy('events.starts_at')
             ->orderBy('events.id')
@@ -98,6 +117,21 @@ class AgendaReadQuery
     public function range(AgendaReadCriteria $criteria): array
     {
         $this->assertCriteria($criteria);
+
+        if ($criteria->window === AgendaReadCriteria::WINDOW_RANGE) {
+            try {
+                $start = Carbon::createFromFormat('!Y-m-d', (string) $criteria->from, config('app.timezone'));
+                $end = Carbon::createFromFormat('!Y-m-d', (string) $criteria->until, config('app.timezone'))->addDay();
+            } catch (\Throwable) {
+                throw InvalidAgendaReadCriteria::period();
+            }
+
+            if ($end->lessThanOrEqualTo($start) || $start->diffInDays($end) > self::MAX_YEAR_RANGE_DAYS) {
+                throw InvalidAgendaReadCriteria::period();
+            }
+
+            return [$start, $end];
+        }
 
         try {
             $cursor = Carbon::parse($criteria->cursor, config('app.timezone'));
@@ -153,8 +187,17 @@ class AgendaReadQuery
             AgendaReadCriteria::WINDOW_DAYS15,
             AgendaReadCriteria::WINDOW_MONTH,
             AgendaReadCriteria::WINDOW_YEAR,
+            AgendaReadCriteria::WINDOW_RANGE,
         ], true)) {
             throw InvalidAgendaReadCriteria::period();
+        }
+
+        if ($criteria->window === AgendaReadCriteria::WINDOW_RANGE) {
+            if (! $criteria->from || ! $criteria->until) {
+                throw InvalidAgendaReadCriteria::period();
+            }
+
+            return;
         }
 
         if ($criteria->cursor === null || $criteria->cursor === '') {
@@ -224,6 +267,27 @@ class AgendaReadQuery
 
         if ($criteria->eventTypeId) {
             $query->where('events.event_type_id', $criteria->eventTypeId);
+        }
+
+        // Evento regional = sem administração.
+        $administrationId = $criteria->administrationId ?? 0;
+        match ($criteria->scope) {
+            'regional' => $query->whereNull('events.administration_id'),
+            'administration' => $query->where('events.administration_id', $administrationId),
+            'administration_regional' => $query->where(function (Builder $owner) use ($administrationId) {
+                $owner->where('events.administration_id', $administrationId)
+                    ->orWhereNull('events.administration_id');
+            }),
+            default => null,
+        };
+
+        if ($criteria->excludedEventIds !== []) {
+            $excluded = array_values(array_map('intval', $criteria->excludedEventIds));
+            $query->whereNotIn('events.id', $excluded)
+                ->where(function (Builder $series) use ($excluded) {
+                    $series->whereNull('events.parent_event_id')
+                        ->orWhereNotIn('events.parent_event_id', $excluded);
+                });
         }
 
         if ($criteria->hidePast) {

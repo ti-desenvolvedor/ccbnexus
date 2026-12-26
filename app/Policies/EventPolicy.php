@@ -39,6 +39,12 @@ class EventPolicy
         return $user->isSuperAdmin() || $user->can('criar_evento');
     }
 
+    /** Telas de edição em lote; cada evento ainda passa por update(). */
+    public function updateAny(User $user): bool
+    {
+        return $user->isSuperAdmin() || $user->can('editar_evento');
+    }
+
     public function update(User $user, Event $event): bool
     {
         if ($user->isSuperAdmin()) {
@@ -55,6 +61,20 @@ class EventPolicy
         }
 
         return $this->scopedAccess->canOnEvent($user, 'cancelar_evento', $event);
+    }
+
+    public function deleteAny(User $user): bool
+    {
+        return $user->isSuperAdmin() || $user->can('excluir_evento');
+    }
+
+    public function delete(User $user, Event $event): bool
+    {
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->scopedAccess->canOnEvent($user, 'excluir_evento', $event);
     }
 
     public function approve(User $user, Event $event): bool

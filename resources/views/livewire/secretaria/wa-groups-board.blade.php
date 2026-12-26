@@ -1,14 +1,17 @@
 {{-- Variáveis scopeRid/scopeRows vêm do render() (não colidem com props públicas). --}}
-<div class="space-y-4">
+<div class="space-y-4" data-tour="wa-groups-page">
     <div>
         <h1 class="text-xl font-semibold text-slate-900 dark:text-slate-100">{{ __('Grupos WhatsApp') }}</h1>
         <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
             {{ __('Destinos para avisos de eventos. Desativar esconde o grupo nos formulários; remover apaga o vínculo com eventos.') }}
         </p>
+        <x-nexus.screen-tour id="whatsapp-groups" />
     </div>
 
     @if (! $scopeRid)
-        <x-nexus.alert tone="warning">{{ __('Selecione uma regional no topo para listar e gerir grupos.') }}</x-nexus.alert>
+        <x-nexus.alert tone="warning" data-tour="wa-groups-context">{{ __('Selecione uma regional no topo para listar e gerir grupos.') }}</x-nexus.alert>
+    @else
+        <p data-tour="wa-groups-context" class="text-sm text-slate-600 dark:text-slate-300">{{ __('Os grupos desta tela são da regional ativa.') }}</p>
     @endif
 
     @if (session('status'))
@@ -16,7 +19,7 @@
     @endif
 
     @if ($scopeRid)
-        <form wire:submit="save" data-progress="marked" class="grid w-full min-w-0 gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-2 dark:border-slate-800">
+        <form wire:submit="save" data-progress="marked" data-tour="wa-groups-form" class="grid w-full min-w-0 gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-2 dark:border-slate-800">
             <x-nexus.form-progress class="md:col-span-2" />
             <div>
                 <label for="wa-group-name" class="text-xs font-semibold text-slate-700 dark:text-slate-200">{{ __('Nome') }} *</label>
@@ -57,12 +60,14 @@
     @endif
 
     @if ($scopeRid && count($scopeRows) === 0)
+        <div data-tour="wa-groups-empty">
         <x-nexus.empty-state
             title="{{ __('Nenhum grupo nesta regional') }}"
             description="{{ __('Cadastre o primeiro grupo no formulário acima.') }}"
         />
+        </div>
     @elseif ($scopeRid)
-        <ul class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+        <ul data-tour="wa-groups-list" class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
             @foreach ($scopeRows as $g)
                 <li wire:key="wa-group-{{ $g['id'] }}" class="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between {{ $g['is_active'] ? '' : 'bg-slate-50 opacity-80 dark:bg-slate-900/50' }}">
                     <div class="min-w-0 text-sm">

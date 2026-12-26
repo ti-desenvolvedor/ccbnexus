@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Agenda\EventForm;
 use App\Livewire\Agenda\EventQuickDrawer;
 use App\Models\Event;
 use App\Models\EventType;
@@ -10,6 +11,7 @@ use App\Models\User;
 use App\Services\Agenda\EventQuickEditor;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -95,7 +97,7 @@ class EventQuickEditorTest extends TestCase
         $user->givePermissionTo(['criar_evento', 'editar_evento', 'visualizar_evento']);
         session(['nexus.active_regional_id' => $a->id]);
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
 
         app(EventQuickEditor::class)->create($user, [
             'title' => 'Vazado',
@@ -145,6 +147,25 @@ class EventQuickEditorTest extends TestCase
             ->assertSet('open', false);
 
         $this->assertSame('Editado no drawer', $event->fresh()->title);
+    }
+
+    public function test_drawer_moves_the_end_when_the_start_date_changes(): void
+    {
+        $regional = Regional::query()->create([
+            'name' => 'Regional A',
+            'slug' => 'regional-a',
+            'is_active' => true,
+        ]);
+        $user = User::factory()->create(['regional_id' => $regional->id]);
+        $user->givePermissionTo(['criar_evento', 'editar_evento', 'visualizar_evento']);
+        session(['nexus.active_regional_id' => $regional->id]);
+        $this->actingAs($user);
+
+        Livewire::test(EventQuickDrawer::class)
+            ->dispatch('agenda-quick-create', day: '2026-11-20')
+            ->set('starts_at', '2026-11-22T09:00')
+            ->assertSet('starts_at', '2026-11-22T09:00')
+            ->assertSet('ends_at', '2026-11-22T11:00');
     }
 
     public function test_cannot_quick_edit_event_from_other_regional(): void
@@ -200,7 +221,7 @@ class EventQuickEditorTest extends TestCase
         Livewire::withQueryParams([
             'starts_at' => '2026-12-01T14:00',
             'ends_at' => '2026-12-01T16:00',
-        ])->test(\App\Livewire\Agenda\EventForm::class)
+        ])->test(EventForm::class)
             ->assertSet('starts_at', '2026-12-01T14:00')
             ->assertSet('ends_at', '2026-12-01T16:00');
     }

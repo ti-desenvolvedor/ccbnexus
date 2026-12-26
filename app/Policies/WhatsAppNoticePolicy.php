@@ -35,10 +35,29 @@ class WhatsAppNoticePolicy
         return ($user->isSuperAdmin() || $user->can('editar_evento')) && $user->can('view', $event);
     }
 
+    /** Guardar ou alterar o texto de um rascunho. Aviso já enviado fica fechado. */
+    public function update(User $user, WhatsAppNotice $notice): bool
+    {
+        if (! $notice->isDraft()) {
+            return false;
+        }
+
+        if (! $this->view($user, $notice)) {
+            return false;
+        }
+
+        return $user->isSuperAdmin()
+            || $user->can('editar_evento')
+            || $user->can('gerenciar_avisos');
+    }
+
     public function markSent(User $user, WhatsAppNotice $notice): bool
     {
+        if (! $notice->isDraft()) {
+            return false;
+        }
+
         // “Enviar manual” é uma ação operacional de avisos.
         return ($user->isSuperAdmin() || $user->can('gerenciar_avisos')) && $this->view($user, $notice);
     }
 }
-

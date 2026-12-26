@@ -12,18 +12,26 @@ use App\Models\PublicDepartment;
 use App\Models\Regional;
 use App\Models\WhatsAppGroup;
 use App\Models\WhatsAppNoticeTemplate;
+use App\Services\Agenda\AgendaReportColors;
+use App\Services\Agenda\EventAttendantService;
 use App\Services\Agenda\EventOccurrenceService;
+use App\Services\Agenda\EventSchedulePeriod;
+use App\Services\BaptismListReportBuilder;
 use App\Services\EventRecurrenceService;
 use App\Services\EventService;
 use App\Services\EventTypeAudiencePresetService;
 use App\Services\OrganizationalContextService;
 use App\Services\OrganizationalLocationService;
 use App\Services\PublicAudienceCatalogService;
+use App\Services\Recurrence\MonthlyNthRecurrencePlanner;
+use App\Support\AgendaListReturn;
 use App\Support\SimpleRichText;
 use Carbon\Carbon;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -43,6 +51,9 @@ class EventForm extends Component
 
     public string $occurrenceRestoreReason = '';
 
+    /** Quem atende em cada próxima data da série: id da data => id do servo ('' = ninguém, 'legacy' = nome livre). @var array<int|string, string> */
+    public array $occurrenceAttendants = [];
+
     public ?int $regional_id = null;
 
     public ?int $administration_id = null;
@@ -56,6 +67,13 @@ class EventForm extends Component
     public string $starts_at = '';
 
     public string $ends_at = '';
+
+    /** Último início/fim já alinhados ao período; o cliente não altera este par. */
+    #[Locked]
+    public string $schedule_starts_at = '';
+
+    #[Locked]
+    public string $schedule_ends_at = '';
 
     public ?int $location_id = null;
 
@@ -92,7 +110,13 @@ class EventForm extends Component
 
     public bool $include_on_baptism_list = false;
 
+    /** Público desta reunião na lista de batismos; vazio usa o texto padrão do tipo. */
+    public string $bulletin_audience = '';
+
     public bool $has_libras = false;
+
+    /** Cor do evento no relatório da agenda; vazio usa o verde padrão. */
+    public string $report_color = '';
 
     /** Pessoa do cadastro de quem atende. Vazio limpa a marcação; "legacy" conserva um nome livre antigo. */
     public string $ministry_servant_id = '';
@@ -147,8 +171,20 @@ class EventForm extends Component
 
     public bool $can_edit_type_template = false;
 
+    /** Listagem de onde o formulário foi aberto, com view/filtros/busca, para voltar ao mesmo ponto. */
+    #[Locked]
+    public string $returnUrl = '';
+
+    /** Evento copiado ao duplicar; o salvar cria um evento novo e regista a origem. */
+    #[Locked]
+    public ?int $duplicatedFromId = null;
+
+    #[Locked]
+    public string $duplicatedFromLabel = '';
+
     public function mount(OrganizationalContextService $context, EventTypeAudiencePresetService $presets): void
     {
+        $this->returnUrl = AgendaListReturn::url((string) request()->headers->get('referer', ''));
         $user = auth()->user();
         $this->can_edit_type_template = (bool) ($user?->isSuperAdmin() || $user?->can('gerenciar_avisos'));
 
@@ -163,16 +199,7 @@ class EventForm extends Component
             if ($this->highlightOccurrenceId) {
                 $this->tab = 'recurrence';
             }
-            $event->load('publicPositions');
-            $this->regional_id = $event->regional_id;
-            $this->administration_id = $event->administration_id;
-            $this->title = $event->title;
-            $this->description = (string) $event->description;
-            $this->event_type_id = $event->event_type_id;
-            $this->starts_at = $event->starts_at->format('Y-m-d\TH:i');
-            $this->ends_at = $event->ends_at->format('Y-m-d\TH:i');
-            $this->location_id = $event->location_id;
-            $this->meeting_room_id = $event->meeting_room_id;
+            $this->fillFromEvent($event);
             $this->status = $event->status;
             $this->recurrence_frequency = $event->recurrence_frequency;
             $this->recurrence_interval_weeks = max(1, min(12, (int) ($event->recurrence_interval_weeks ?? 1)));
@@ -188,32 +215,6 @@ class EventForm extends Component
             if ($event->recurrence_frequency === 'yearly' && is_array($event->recurrence_config)) {
                 $this->recurrence_interval_years = max(1, min(20, (int) ($event->recurrence_config['interval_years'] ?? 1)));
             }
-            $event->loadMissing(['roleAssignments.roleTemplate', 'whatsappGroups']);
-            $this->public_position_ids = $event->publicPositions->pluck('id')->all();
-            $this->attendance_mode = $event->attendance_mode ?? 'in_person';
-            $this->dress_code = $event->dress_code;
-            $this->whatsapp_enabled = (bool) $event->whatsapp_enabled;
-            $this->include_on_baptism_list = (bool) $event->include_on_baptism_list;
-            $this->has_libras = (bool) $event->has_libras;
-            $this->whatsapp_group_ids = $event->whatsappGroups->pluck('id')->all();
-            $atende = $event->roleAssignments->first(
-                fn ($a) => $a->roleTemplate?->slug === 'atende'
-            );
-            $this->hydrateAttendant($atende?->assignee_label, data_get($atende?->meta, 'ministry_servant_id'));
-            $this->whatsapp_notice_template_id = $event->whatsapp_notice_template_id;
-            $this->expected_attendees = $event->expected_attendees;
-            $this->needs_sound_controller = (bool) $event->needs_sound_controller;
-            $this->needs_av = (bool) $event->needs_av;
-            $this->needs_parking = (bool) $event->needs_parking;
-            $this->needs_meals = (bool) $event->needs_meals;
-            $this->meal_coffee = (bool) $event->meal_coffee;
-            $this->meal_lunch = (bool) $event->meal_lunch;
-            $this->meal_snack = (bool) $event->meal_snack;
-            $this->meal_dinner = (bool) $event->meal_dinner;
-            $this->needs_nursing = (bool) $event->needs_nursing;
-            $this->needs_valet = (bool) $event->needs_valet;
-            $this->needs_other_materials = (bool) $event->needs_other_materials;
-            $this->other_materials_note = (string) ($event->other_materials_note ?? '');
         } else {
             $this->authorize('create', Event::class);
             $this->regional_id = $context->activeRegionalId() ?? auth()->user()?->regional_id;
@@ -238,10 +239,65 @@ class EventForm extends Component
                     // keep defaults
                 }
             }
+
+            $duplicate = request()->query('duplicar');
+            if (is_string($duplicate) && ctype_digit($duplicate)) {
+                $source = Event::query()->findOrFail((int) $duplicate);
+                $this->authorize('view', $source);
+                $this->fillFromEvent($source);
+                $this->duplicatedFromId = (int) $source->id;
+                $this->duplicatedFromLabel = $source->title.' — '.$source->starts_at->format('d/m/Y H:i');
+            }
         }
 
         $this->loadTypeTemplate($presets);
         $this->adoptTemplateDescription($presets, $this->type_template, false);
+        $this->rememberSchedulePeriod();
+    }
+
+    /**
+     * Dados do evento (sem situação nem recorrência): usado ao editar e ao duplicar.
+     * Uma cópia nasce como evento único em rascunho.
+     */
+    protected function fillFromEvent(Event $event): void
+    {
+        $event->loadMissing(['publicPositions', 'roleAssignments.roleTemplate', 'whatsappGroups']);
+        $this->regional_id = $event->regional_id;
+        $this->administration_id = $event->administration_id;
+        $this->title = $event->title;
+        $this->description = (string) $event->description;
+        $this->event_type_id = $event->event_type_id;
+        $this->starts_at = $event->starts_at->format('Y-m-d\TH:i');
+        $this->ends_at = $event->ends_at->format('Y-m-d\TH:i');
+        $this->location_id = $event->location_id;
+        $this->meeting_room_id = $event->meeting_room_id;
+        $this->public_position_ids = $event->publicPositions->pluck('id')->all();
+        $this->attendance_mode = $event->attendance_mode ?? 'in_person';
+        $this->dress_code = $event->dress_code;
+        $this->whatsapp_enabled = (bool) $event->whatsapp_enabled;
+        $this->include_on_baptism_list = (bool) $event->include_on_baptism_list;
+        $this->bulletin_audience = (string) EventService::bulletinAudience($event);
+        $this->has_libras = (bool) $event->has_libras;
+        $this->report_color = (string) ($event->report_color ?? '');
+        $this->whatsapp_group_ids = $event->whatsappGroups->pluck('id')->all();
+        $atende = $event->roleAssignments->first(
+            fn ($a) => $a->roleTemplate?->slug === 'atende'
+        );
+        $this->hydrateAttendant($atende?->assignee_label, data_get($atende?->meta, 'ministry_servant_id'));
+        $this->whatsapp_notice_template_id = $event->whatsapp_notice_template_id;
+        $this->expected_attendees = $event->expected_attendees;
+        $this->needs_sound_controller = (bool) $event->needs_sound_controller;
+        $this->needs_av = (bool) $event->needs_av;
+        $this->needs_parking = (bool) $event->needs_parking;
+        $this->needs_meals = (bool) $event->needs_meals;
+        $this->meal_coffee = (bool) $event->meal_coffee;
+        $this->meal_lunch = (bool) $event->meal_lunch;
+        $this->meal_snack = (bool) $event->meal_snack;
+        $this->meal_dinner = (bool) $event->meal_dinner;
+        $this->needs_nursing = (bool) $event->needs_nursing;
+        $this->needs_valet = (bool) $event->needs_valet;
+        $this->needs_other_materials = (bool) $event->needs_other_materials;
+        $this->other_materials_note = (string) ($event->other_materials_note ?? '');
     }
 
     public function updatedRegionalId(): void
@@ -462,6 +518,11 @@ class EventForm extends Component
         $this->public_position_ids = [];
     }
 
+    public function updatedStartsAt(): void
+    {
+        $this->syncEndWithStartPeriod(commit: false);
+    }
+
     public function updatedRecurrenceFrequency(?string $value): void
     {
         if ($value !== 'weekly' && $value !== 'monthly_nth' && $value !== 'yearly') {
@@ -471,6 +532,111 @@ class EventForm extends Component
         if ($value !== 'weekly') {
             $this->recurrence_interval_weeks = 1;
         }
+
+        $this->alignOpenSeriesStart();
+    }
+
+    public function updatedRecurrenceMonthlyNth(): void
+    {
+        $this->alignOpenSeriesStart();
+    }
+
+    public function updatedRecurrenceMonthlyWeekday(): void
+    {
+        $this->alignOpenSeriesStart();
+    }
+
+    public function updatedRecurrenceMonthsFilter(): void
+    {
+        $this->alignOpenSeriesStart();
+    }
+
+    public function updatedRecurrenceMonthsList(): void
+    {
+        $this->alignOpenSeriesStart();
+    }
+
+    /**
+     * A data em «Dados» é a primeira da série. Se ainda não passou, acompanha a regra mensal.
+     */
+    protected function alignOpenSeriesStart(): void
+    {
+        if ($this->recurrence_frequency !== 'monthly_nth' || $this->starts_at === '' || $this->ends_at === '') {
+            return;
+        }
+
+        $aligned = app(EventRecurrenceService::class)->alignOpenSeriesStart([
+            'recurrence_frequency' => 'monthly_nth',
+            'recurrence_config' => $this->monthlyRecurrenceConfig(),
+            'starts_at' => $this->starts_at,
+            'ends_at' => $this->ends_at,
+        ]);
+
+        $starts = Carbon::parse($aligned['starts_at'])->format('Y-m-d\TH:i');
+        $ends = Carbon::parse($aligned['ends_at'])->format('Y-m-d\TH:i');
+        if ($starts === $this->starts_at && $ends === $this->ends_at) {
+            return;
+        }
+
+        $this->starts_at = $starts;
+        $this->ends_at = $ends;
+        $this->dispatch('nexus-toast',
+            message: __('Início e fim da série foram ajustados para :start — :end, conforme a recorrência e o período.', [
+                'start' => Carbon::parse($starts)->format('d/m/Y H:i'),
+                'end' => Carbon::parse($ends)->format('d/m/Y H:i'),
+            ]),
+            tone: 'success',
+        );
+    }
+
+    /**
+     * Se o início mudou e o fim ficou no valor anterior, o fim acompanha o período.
+     */
+    protected function syncEndWithStartPeriod(bool $commit = true): void
+    {
+        $synced = app(EventSchedulePeriod::class)->reconcile(
+            $this->schedule_starts_at,
+            $this->schedule_ends_at,
+            $this->starts_at,
+            $this->ends_at,
+        );
+
+        $this->starts_at = $synced['starts_at'];
+        $this->ends_at = $synced['ends_at'];
+
+        if ($commit) {
+            $this->rememberSchedulePeriod();
+        }
+    }
+
+    protected function rememberSchedulePeriod(): void
+    {
+        $this->schedule_starts_at = $this->starts_at;
+        $this->schedule_ends_at = $this->ends_at;
+    }
+
+    /**
+     * @return array{nth:int,weekday:int,months:array{type:string,list:array<int, int>}}
+     */
+    protected function monthlyRecurrenceConfig(): array
+    {
+        $filter = in_array($this->recurrence_months_filter, [
+            MonthlyNthRecurrencePlanner::MONTH_FILTER_ALL,
+            MonthlyNthRecurrencePlanner::MONTH_FILTER_EVEN,
+            MonthlyNthRecurrencePlanner::MONTH_FILTER_ODD,
+            MonthlyNthRecurrencePlanner::MONTH_FILTER_LIST,
+        ], true) ? $this->recurrence_months_filter : MonthlyNthRecurrencePlanner::MONTH_FILTER_ALL;
+
+        return [
+            'nth' => (int) $this->recurrence_monthly_nth,
+            'weekday' => (int) $this->recurrence_monthly_weekday,
+            'months' => [
+                'type' => $filter,
+                'list' => $filter === MonthlyNthRecurrencePlanner::MONTH_FILTER_LIST
+                    ? array_values(array_unique(array_map('intval', $this->recurrence_months_list)))
+                    : [],
+            ],
+        ];
     }
 
     protected function prepareForValidation($attributes)
@@ -496,6 +662,14 @@ class EventForm extends Component
         if (! $this->regional_id) {
             $this->public_position_ids = [];
         }
+        if ($this->bulletinAudienceDefault() === null) {
+            $this->bulletin_audience = '';
+        }
+        $cleanAudience = EventService::normalizeBulletinAudience($this->bulletin_audience);
+        if ($cleanAudience !== $this->bulletin_audience) {
+            $this->bulletin_audience = $cleanAudience;
+            $this->dispatch('simple-editor-load', target: 'bulletin_audience', html: $cleanAudience);
+        }
 
         $allowed = $this->regional_id
             ? $catalog->allowedPositionIdsForRegional(auth()->user(), (int) $this->regional_id, $this->publicAudienceScope)
@@ -506,6 +680,10 @@ class EventForm extends Component
             $this->description = $cleanDescription;
             $this->dispatch('simple-editor-load', target: 'description', html: $cleanDescription);
         }
+
+        $this->syncEndWithStartPeriod();
+        $this->alignOpenSeriesStart();
+        $this->rememberSchedulePeriod();
 
         try {
             $data = $this->validate([
@@ -592,7 +770,9 @@ class EventForm extends Component
                 'dress_code' => ['nullable', 'in:social,esporte_fino'],
                 'whatsapp_enabled' => ['boolean'],
                 'include_on_baptism_list' => ['boolean'],
+                'bulletin_audience' => ['nullable', 'string', 'max:'.EventService::BULLETIN_AUDIENCE_MAX],
                 'has_libras' => ['boolean'],
+                'report_color' => ['nullable', 'string', Rule::in(AgendaReportColors::keys())],
                 'ministry_servant_id' => [
                     'nullable',
                     'string',
@@ -662,6 +842,8 @@ class EventForm extends Component
                 return;
             }
         }
+
+        $data['report_color'] = AgendaReportColors::normalize($data['report_color'] ?? null);
 
         if (! $data['needs_meals']) {
             $data['meal_coffee'] = false;
@@ -737,17 +919,33 @@ class EventForm extends Component
         $whatsappGroupIds = collect($data['whatsapp_group_ids'] ?? [])->map(fn ($id) => (int) $id)->filter()->values()->all();
         unset($data['ministry_servant_id'], $data['whatsapp_group_ids']);
 
+        $source = ! $this->event && $this->duplicatedFromId
+            ? Event::query()->find($this->duplicatedFromId)
+            : null;
+        if ($source) {
+            try {
+                $events->assertDuplicateDiffers($source, $data);
+            } catch (ValidationException $exception) {
+                $this->tab = 'main';
+
+                throw $exception;
+            }
+        }
+
         if ($this->event) {
             $saved = $events->update($this->event, $data, $user);
             session()->flash('status', __('Evento atualizado.'));
         } else {
             $saved = $events->store($data, $user);
-            session()->flash('status', __('Evento criado.'));
+            if ($source) {
+                $events->recordDuplicate($saved, $source, $user);
+            }
+            session()->flash('status', $source ? __('Cópia do evento criada.') : __('Evento criado.'));
         }
 
         $this->syncAttendantAndGroups($saved, $ministryServantId, $whatsappGroupIds);
 
-        $this->redirect(route('agenda.events.index'), navigate: true);
+        $this->redirect($this->returnUrl ?: route('agenda.events.index'), navigate: true);
     }
 
     /**
@@ -804,12 +1002,12 @@ class EventForm extends Component
     private function tabFieldMap(): array
     {
         return [
-            'main' => ['title', 'regional_id', 'event_type_id', 'starts_at', 'ends_at', 'attendance_mode', 'dress_code'],
+            'main' => ['title', 'regional_id', 'event_type_id', 'starts_at', 'ends_at', 'attendance_mode', 'dress_code', 'bulletin_audience', 'ministry_servant_id', 'servant_name', 'servant_position_id', 'servant_phone'],
             'local' => ['location_id', 'meeting_room_id'],
             'audience' => ['public_position_ids'],
             'recurrence' => ['recurrence_frequency', 'recurrence_interval_weeks', 'recurrence_interval_years', 'recurrence_until', 'recurrence_monthly_nth', 'recurrence_monthly_weekday', 'recurrence_months_filter', 'recurrence_months_list'],
             'structure' => ['expected_attendees', 'other_materials_note', 'has_libras'],
-            'people' => ['whatsapp_group_ids', 'audience_preset', 'whatsapp_enabled', 'include_on_baptism_list', 'ministry_servant_id', 'description', 'whatsapp_notice_template_id', 'servant_name', 'servant_position_id', 'servant_phone'],
+            'people' => ['whatsapp_group_ids', 'audience_preset', 'whatsapp_enabled', 'include_on_baptism_list', 'report_color', 'description', 'whatsapp_notice_template_id'],
         ];
     }
 
@@ -877,14 +1075,74 @@ class EventForm extends Component
         if (! $this->event) {
             return;
         }
+        $this->authorize('cancel', $this->event);
         $this->validate(['cancel_reason' => ['required', 'string', 'max:2000']]);
         $eventsService->cancel($this->event, auth()->user(), $this->cancel_reason);
         session()->flash('status', __('Evento cancelado.'));
-        $this->redirect(route('agenda.events.index'), navigate: true);
+        $this->redirect($this->returnUrl ?: route('agenda.events.index'), navigate: true);
     }
 
     #[On('agenda-events-changed')]
     public function refreshSeriesDates(): void {}
+
+    /**
+     * @return Collection<int, Event>
+     */
+    protected function seriesUpcoming(): Collection
+    {
+        if (! $this->event?->exists || $this->event->parent_event_id) {
+            return collect();
+        }
+
+        return Event::query()
+            ->where('parent_event_id', $this->event->id)
+            ->where('is_occurrence', true)
+            ->where('ends_at', '>=', now())
+            ->with('roleAssignments.roleTemplate')
+            ->orderBy('starts_at')
+            ->limit(60)
+            ->get(['id', 'regional_id', 'administration_id', 'event_type_id', 'parent_event_id', 'is_occurrence', 'starts_at', 'ends_at', 'status', 'recurrence_original_starts_at']);
+    }
+
+    /**
+     * Datas que ainda não estão no formulário entram com quem já está marcado nelas.
+     *
+     * @param  Collection<int, Event>  $dates
+     */
+    protected function loadOccurrenceAttendants(Collection $dates): void
+    {
+        foreach ($dates as $date) {
+            if (array_key_exists($date->id, $this->occurrenceAttendants)) {
+                continue;
+            }
+            $atende = $date->roleAssignments->first(fn ($a) => $a->roleTemplate?->slug === 'atende');
+            $servantId = (int) data_get($atende?->meta, 'ministry_servant_id');
+            $this->occurrenceAttendants[$date->id] = $servantId > 0
+                ? (string) $servantId
+                : (trim((string) $atende?->assignee_label) !== '' ? 'legacy' : '');
+        }
+    }
+
+    public function updatedOccurrenceAttendants(mixed $value, string $occurrenceId): void
+    {
+        $attendants = app(EventAttendantService::class);
+        $value = (string) $value;
+        if ($value === 'legacy' || ! $this->event) {
+            return;
+        }
+
+        $occurrence = Event::query()
+            ->where('parent_event_id', $this->event->id)
+            ->findOrFail((int) $occurrenceId);
+
+        $changed = $attendants->assign($occurrence, ctype_digit($value) ? (int) $value : null, auth()->user());
+        if ($changed) {
+            $this->dispatch('nexus-toast',
+                message: $occurrence->starts_at->timezone(config('app.timezone'))->format('d/m').': '.($value === '' ? __('marcação removida.') : __('quem atende salvo.')),
+                tone: 'success',
+            );
+        }
+    }
 
     public function startRestoreOccurrence(int $occurrenceId): void
     {
@@ -925,6 +1183,7 @@ class EventForm extends Component
         OrganizationalContextService $context,
         EventTypeAudiencePresetService $presets,
     ) {
+        $this->syncEndWithStartPeriod();
         $user = auth()->user();
         $regionals = $user->isSuperAdmin()
             ? Regional::query()->orderBy('name')->get()
@@ -1063,6 +1322,9 @@ class EventForm extends Component
             $recurrencePreview = null;
         }
 
+        $seriesUpcoming = $this->seriesUpcoming();
+        $this->loadOccurrenceAttendants($seriesUpcoming);
+
         return view('livewire.agenda.event-form', [
             'regionals' => $regionals,
             'eventTypes' => EventType::query()->where('is_active', true)->orderBy('sort_order')->get(),
@@ -1071,15 +1333,7 @@ class EventForm extends Component
             'audiencePicker' => $audiencePicker,
             'recurrenceSeriesWeekday' => $recurrenceSeriesWeekday,
             'recurrencePreview' => $recurrencePreview,
-            'seriesUpcoming' => $this->event?->exists && ! $this->event->parent_event_id
-                ? Event::query()
-                    ->where('parent_event_id', $this->event->id)
-                    ->where('is_occurrence', true)
-                    ->where('ends_at', '>=', now())
-                    ->orderBy('starts_at')
-                    ->limit(60)
-                    ->get(['id', 'regional_id', 'administration_id', 'event_type_id', 'parent_event_id', 'is_occurrence', 'starts_at', 'ends_at', 'status', 'recurrence_original_starts_at'])
-                : collect(),
+            'seriesUpcoming' => $seriesUpcoming,
             'seriesExceptions' => $this->event?->exists && ! $this->event->parent_event_id
                 ? Event::query()
                     ->where('parent_event_id', $this->event->id)
@@ -1105,7 +1359,23 @@ class EventForm extends Component
                 ? $catalog->ministryOffices((int) $this->regional_id)
                 : collect(),
             'tabErrorCounts' => $this->tabErrorCounts(),
+            'bulletinAudienceDefault' => $this->bulletinAudienceDefault(),
         ]);
+    }
+
+    /**
+     * Texto padrão do público na lista de batismos para o tipo escolhido, só nas reuniões
+     * em que a lista mostra a descrição de público (RCO, RMA, RLA, RLM). Null esconde o campo.
+     */
+    private function bulletinAudienceDefault(): ?string
+    {
+        $type = $this->event_type_id ? EventType::query()->find($this->event_type_id) : null;
+        $section = BaptismListReportBuilder::sectionForType($type);
+        if (! $type || ! in_array($section, BaptismListReportBuilder::INTRO_LIST_MEETING_SECTIONS, true)) {
+            return null;
+        }
+
+        return (string) ($type->meta['report_audience_intro'] ?? BaptismListReportBuilder::DEFAULT_AUDIENCE_INTROS[$section] ?? '');
     }
 
     /**

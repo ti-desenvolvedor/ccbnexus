@@ -21,7 +21,25 @@ class BaptismListShareLinks
 {
     public const VALID_DAYS = 7;
 
+    /** Prazos que o link da versão aprovada aceita; o primeiro é o padrão. */
+    public const APPROVED_DAYS = [30, 15];
+
     public const TOKEN_LENGTH = 48;
+
+    public static function validDays(string $kind, ?int $days = null): int
+    {
+        if ($kind !== BaptismListShareLink::KIND_APPROVED) {
+            return self::VALID_DAYS;
+        }
+        if ($days === null) {
+            return self::APPROVED_DAYS[0];
+        }
+        if (! in_array($days, self::APPROVED_DAYS, true)) {
+            throw ValidationException::withMessages(['shareLink' => [__('Prazo do link inválido.')]]);
+        }
+
+        return $days;
+    }
 
     /**
      * @return Collection<string, BaptismListShareLink>
@@ -38,12 +56,13 @@ class BaptismListShareLinks
             ->keyBy('kind');
     }
 
-    public function create(BaptismListReport $report, User $user, string $kind, ?int $activeRegionalId): BaptismListShareLink
+    public function create(BaptismListReport $report, User $user, string $kind, ?int $activeRegionalId, ?int $days = null): BaptismListShareLink
     {
         $this->assertActor($report, $user, $activeRegionalId);
         if (! in_array($kind, BaptismListShareLink::KINDS, true)) {
             throw ValidationException::withMessages(['shareLink' => [__('Tipo de link inválido.')]]);
         }
+        $days = self::validDays($kind, $days);
         if ($kind === BaptismListShareLink::KIND_APPROVED
             && ! self::approvedRevision((int) $report->regional_id, $report->issue_date->toDateString())) {
             throw ValidationException::withMessages(['shareLink' => [__('Ainda não há revisão aprovada desta lista.')]]);
@@ -62,21 +81,22 @@ class BaptismListShareLinks
             'kind' => $kind,
             'token_hash' => BaptismListShareLink::hashToken($token),
             'token' => $token,
-            'expires_at' => now()->addDays(self::VALID_DAYS),
+            'expires_at' => now()->addDays($days),
             'created_by' => $user->id,
         ]);
 
-        $this->log($report, $user, $link, 'share_link_created', 'Link público de revisão criado');
+        $this->log($report, $user, $link, 'share_link_created', 'Link público de revisão criado', $days);
 
         return $link;
     }
 
-    public function renew(BaptismListReport $report, int $linkId, User $user, ?int $activeRegionalId): BaptismListShareLink
+    public function renew(BaptismListReport $report, int $linkId, User $user, ?int $activeRegionalId, ?int $days = null): BaptismListShareLink
     {
         $this->assertActor($report, $user, $activeRegionalId);
         $link = $this->ownedActiveLink($report, $linkId);
-        $link->update(['expires_at' => now()->addDays(self::VALID_DAYS)]);
-        $this->log($report, $user, $link, 'share_link_renewed', 'Link público de revisão renovado');
+        $days = self::validDays($link->kind, $days);
+        $link->update(['expires_at' => now()->addDays($days)]);
+        $this->log($report, $user, $link, 'share_link_renewed', 'Link público de revisão renovado', $days);
 
         return $link;
     }
@@ -180,19 +200,20 @@ class BaptismListShareLinks
         }
     }
 
-    protected function log(BaptismListReport $report, User $user, BaptismListShareLink $link, string $event, string $description): void
+    protected function log(BaptismListReport $report, User $user, BaptismListShareLink $link, string $event, string $description, ?int $days = null): void
     {
         activity()
             ->performedOn($report)
             ->causedBy($user)
             ->event($event)
-            ->withProperties([
+            ->withProperties(array_filter([
                 'share_link_id' => $link->id,
                 'kind' => $link->kind,
                 'expires_at' => $link->expires_at->toIso8601String(),
+                'valid_days' => $days,
                 'revision' => $report->revision,
                 'regional_id' => $report->regional_id,
-            ])
+            ], fn ($value) => $value !== null))
             ->log($description);
     }
 }

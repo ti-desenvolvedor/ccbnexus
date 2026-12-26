@@ -1,7 +1,12 @@
-<div class="space-y-6">
+<div class="space-y-6" data-tour="event-form" data-tour-tab="{{ $tab }}" data-tour-live="{{ $this->event ? '1' : '0' }}">
     <x-ui.card>
         <form wire:submit="saveDraft" data-progress="marked" class="flex w-full min-w-0 flex-col gap-6">
             <x-nexus.form-progress />
+            @if ($duplicatedFromLabel !== '')
+                <div role="status" data-tour="event-duplicate" class="rounded-xl border border-primary-200/70 bg-primary-50/60 px-4 py-2.5 text-sm text-slate-700 dark:border-primary-800/60 dark:bg-primary-900/20 dark:text-slate-200">
+                    <p><span class="font-semibold">Cópia de {{ $duplicatedFromLabel }}.</span> Mude o dia, o horário ou o que for diferente e salve. O original não muda.</p>
+                </div>
+            @endif
             @if ($tab !== 'main')
                 @unless (auth()->user()?->isSuperAdmin())
                     <span hidden data-progress-field data-progress-value="{{ filled($regional_id) ? '1' : '' }}"></span>
@@ -39,7 +44,8 @@
             </div>
 
             @if ($tab === 'main')
-                <div id="panel-main" role="tabpanel" aria-labelledby="tab-main" class="grid gap-4 lg:grid-cols-3">
+                <div id="panel-main" role="tabpanel" aria-labelledby="tab-main" class="grid gap-4">
+                <div class="grid gap-4 lg:grid-cols-3">
                     <div data-tour="event-regional">
                         <label for="event-regional" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Regional</label>
                         <x-nexus.searchable-select id="event-regional" wire:model.live="regional_id" class="mt-1" empty-label="—" search-placeholder="Buscar regional..." :options="$regionals" />
@@ -49,7 +55,7 @@
                     </div>
                     <div data-tour="event-type">
                         <label for="event-type" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Tipo</label>
-                        <x-nexus.searchable-select id="event-type" wire:model.live="event_type_id" class="mt-1" empty-label="—" search-placeholder="Buscar tipo..." :options="$eventTypes" />
+                        <x-nexus.searchable-select id="event-type" wire:model.live="event_type_id" class="mt-1" empty-label="—" search-placeholder="Buscar tipo ou sigla..." label-key="select_label" :options="$eventTypes" />
                     </div>
                     @php
                         $selectedEventType = $event_type_id
@@ -112,10 +118,8 @@
                         />
                     </div>
                 </div>
-            @endif
-            @if ($tab === 'people')
                     <div class="grid gap-4 md:grid-cols-2">
-                        <div>
+                        <div data-tour="event-attendant">
                             <label for="event-attendant" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Quem atende</label>
                             @if (! $regional_id)
                                 <p class="mt-1 text-sm text-slate-700 dark:text-slate-200">Selecione a regional do evento para marcar quem atende.</p>
@@ -129,6 +133,12 @@
                                     :options="collect($unmatchedAttendantLabel !== '' ? [['value' => 'legacy', 'label' => $unmatchedAttendantLabel.' (nome livre — escolha o cadastro)']] : [])->merge($ministryServants->map(fn ($servant) => ['value' => (string) $servant->id, 'label' => $servant->full_name.' · '.$servant->ministry]))"
                                 />
                                 <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">A mesma lista das marcações: pessoa do ministério já cadastrada nesta regional.</p>
+                                @if ($event?->exists && $recurrence_frequency && ! $event->parent_event_id)
+                                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                                        Numa série, este campo vale para a primeira data.
+                                        <button type="button" wire:click="$set('tab', 'recurrence')" class="font-semibold text-primary-700 underline underline-offset-2 dark:text-primary-300">Marcar quem atende nas outras datas</button>
+                                    </p>
+                                @endif
                             @endif
                             @error('ministry_servant_id') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
                             @if (session('attendant_status'))
@@ -167,6 +177,24 @@
                         @endif
                     </div>
 
+                        @if ($bulletinAudienceDefault !== null)
+                            <div data-tour="event-bulletin-audience">
+                                <p id="event-bulletin-audience-label" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Público na lista de batismos</p>
+                                <div class="mt-1" wire:key="event-bulletin-audience-editor">
+                                    <x-ui.simple-editor model="bulletin_audience" :value="$bulletin_audience" :placeholder="$bulletinAudienceDefault" labelledby="event-bulletin-audience-label" body-class="min-h-20" />
+                                </div>
+                                <p id="event-bulletin-audience-help" class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                                    Deixe vazio para usar o texto padrão. Reuniões do mesmo tipo com públicos diferentes saem na lista em grupos, cada um com o seu texto.
+                                    @can('updateAny', \App\Models\Event::class)
+                                        <a href="{{ route('agenda.events.bulk-edit') }}" wire:navigate class="font-semibold text-primary-700 underline underline-offset-2 dark:text-primary-300">Mesmo texto em várias reuniões</a>
+                                    @endcan
+                                </p>
+                                @error('bulletin_audience') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
+                            </div>
+                        @endif
+                </div>
+            @endif
+            @if ($tab === 'people')
                     @php
                         $canPublishNow = auth()->user()?->isSuperAdmin() || auth()->user()?->can('aprovar_evento');
                         $statusLabel = match ($status) {
@@ -218,6 +246,19 @@
                             />
                             @error('whatsapp_notice_template_id') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
                         </div>
+                        <div>
+                            <label for="event-report-color" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Cor no relatório da agenda</label>
+                            <x-nexus.searchable-select
+                                id="event-report-color"
+                                wire:model="report_color"
+                                class="mt-1"
+                                placeholder="Padrão (verde)"
+                                search-placeholder="Buscar cor..."
+                                :options="collect([['value' => '', 'label' => 'Padrão (verde)']])->concat(collect(\App\Services\Agenda\AgendaReportColors::COLORS)->map(fn ($color, $key) => ['value' => $key, 'label' => $color['label']])->values())"
+                            />
+                            <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">Separa no calendário do PDF eventos como os do Brás. O texto da legenda de cada cor fica em Secretaria, Relatório da agenda.</p>
+                            @error('report_color') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
+                        </div>
                     </fieldset>
 
                     <details
@@ -263,7 +304,7 @@
             @endif
 
             @if ($tab === 'local')
-                <div id="panel-local" role="tabpanel" aria-labelledby="tab-local" class="grid gap-4 md:grid-cols-2">
+                <div id="panel-local" role="tabpanel" aria-labelledby="tab-local" data-tour="event-local" class="grid gap-4 md:grid-cols-2">
                 @if ($attendance_mode === 'online_only')
                     <p class="text-sm text-amber-800 md:col-span-2 dark:text-amber-200">Somente online: o local e a sala são limpos ao salvar.</p>
                 @else
@@ -284,7 +325,7 @@
             @endif
 
             @if ($tab === 'audience')
-                <div id="panel-audience" role="tabpanel" aria-labelledby="tab-audience">
+                <div id="panel-audience" role="tabpanel" aria-labelledby="tab-audience" data-tour="event-audience">
                     @include('livewire.agenda.partials.event-audience-picker')
                 </div>
             @endif
@@ -293,7 +334,7 @@
                 @php
                     $recActive = in_array($recurrence_frequency, ['weekly', 'monthly_nth', 'yearly'], true);
                 @endphp
-                <div id="panel-recurrence" role="tabpanel" aria-labelledby="tab-recurrence" class="grid gap-8">
+                <div id="panel-recurrence" role="tabpanel" aria-labelledby="tab-recurrence" data-tour="event-recurrence" class="grid gap-8">
                     <div class="grid min-w-0 gap-8">
                         <div class="min-w-0 space-y-4">
                             <h3 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Padrão de repetição</h3>
@@ -496,7 +537,7 @@
                             @endif
                             @if ($recurrence_frequency === 'monthly_nth')
                                 <p class="text-xs text-slate-600 dark:text-slate-300">
-                                    A hora de início e fim de cada ocorrência é a mesma que definiu em «Dados»; só muda o dia no calendário.
+                                    A hora de início e fim de cada ocorrência é a mesma que definiu em «Dados»; só muda o dia no calendário. Se a data da série ainda não passou, «Início» e «Fim» acompanham esta regra e mantêm o período. O evento continua o mesmo e pode ser editado.
                                 </p>
                             @endif
                             @if ($recurrence_frequency === 'yearly')
@@ -555,28 +596,50 @@
                     @endif
 
                     @if ($seriesUpcoming->isNotEmpty())
-                        <section aria-labelledby="series-upcoming-title" class="rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-slate-800">
+                        <section aria-labelledby="series-upcoming-title" data-tour="event-series-dates" class="rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-slate-800">
                             <h3 id="series-upcoming-title" class="font-semibold text-slate-900 dark:text-slate-100">Próximas datas da série</h3>
-                            <p class="mt-1 text-slate-600 dark:text-slate-300">Para mudar ou cancelar uma data sem mexer nas outras, use «Alterar só esta data». As alterações acima, na regra, valem para todas.</p>
-                            <ul class="nexus-scroll mt-3 max-h-96 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
+                            <p class="mt-1 text-slate-600 dark:text-slate-300">Para mudar ou cancelar uma data sem mexer nas outras, use «Alterar só esta data». As alterações acima, na regra, valem para todas. Quem atende em cada data é salvo assim que você escolhe.</p>
+                            <ul class="nexus-scroll mt-3 max-h-[32rem] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
                                 @foreach ($seriesUpcoming as $date)
                                     @php
                                         $dateStart = $date->starts_at->timezone(config('app.timezone'))->locale(app()->getLocale());
+                                        $dateLabel = $dateStart->translatedFormat('D, d/m/Y').' · '.$dateStart->format('H:i');
+                                        $dateAttendant = $date->roleAssignments->first(fn ($a) => $a->roleTemplate?->slug === 'atende');
+                                        $dateLegacy = ($occurrenceAttendants[$date->id] ?? '') === 'legacy' ? trim((string) $dateAttendant?->assignee_label) : '';
+                                        $canEditDate = auth()->user()?->can('update', $date) ?? false;
                                     @endphp
-                                    <li wire:key="series-date-{{ $date->id }}" @class(['flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between', 'rounded-lg bg-amber-50 px-2 dark:bg-amber-950/40' => $highlightOccurrenceId === $date->id])>
-                                        <div class="flex flex-wrap items-center gap-2">
-                                            <span @class(['first-letter:uppercase', 'text-slate-500 line-through' => $date->status === 'cancelled'])>{{ $dateStart->translatedFormat('D, d/m/Y') }} · {{ $dateStart->format('H:i') }}</span>
+                                    <li wire:key="series-date-{{ $date->id }}" @class(['grid gap-2 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)_auto] sm:items-center', 'rounded-lg bg-amber-50 px-2 dark:bg-amber-950/40' => $highlightOccurrenceId === $date->id])>
+                                        <div class="flex min-w-0 flex-wrap items-center gap-2">
+                                            <span @class(['first-letter:uppercase', 'text-slate-500 line-through' => $date->status === 'cancelled'])>{{ $dateLabel }}</span>
                                             @if ($date->status === 'cancelled')
                                                 <x-ui.badge tone="danger">Cancelada</x-ui.badge>
                                             @elseif ($date->isRescheduledOccurrence())
                                                 <x-ui.badge tone="warning">Remarcada (era {{ $date->recurrence_original_starts_at->timezone(config('app.timezone'))->format('d/m') }})</x-ui.badge>
                                             @endif
                                         </div>
-                                        @can('update', $date)
-                                            <button type="button" wire:click="$dispatch('agenda-quick-edit', { eventId: {{ $date->id }} })" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-3 text-sm font-semibold text-primary-700 hover:bg-slate-50 dark:border-slate-700 dark:text-primary-300 dark:hover:bg-slate-800">
-                                                {{ $date->status === 'cancelled' ? 'Ver esta data' : 'Alterar só esta data' }}
+                                        <div class="min-w-0">
+                                            @if ($canEditDate && $date->status !== 'cancelled' && $ministryServants->isNotEmpty())
+                                                <x-nexus.searchable-select
+                                                    id="series-attendant-{{ $date->id }}"
+                                                    wire:model.live="occurrenceAttendants.{{ $date->id }}"
+                                                    aria-label="Quem atende em {{ $dateLabel }}"
+                                                    empty-label="Quem atende: ninguém"
+                                                    search-placeholder="Buscar pessoa..."
+                                                    :options="collect($dateLegacy !== '' ? [['value' => 'legacy', 'label' => $dateLegacy.' (nome livre)']] : [])->merge($ministryServants->map(fn ($servant) => ['value' => (string) $servant->id, 'label' => $servant->full_name.' · '.$servant->ministry]))"
+                                                />
+                                            @elseif ($dateAttendant)
+                                                <p class="flex items-center gap-1.5 text-slate-700 dark:text-slate-200">
+                                                    <x-nexus.glyph name="person" class="h-4 w-4 text-slate-400" />
+                                                    <span class="truncate">{{ $dateAttendant->assignee_label }}</span>
+                                                </p>
+                                            @endif
+                                        </div>
+                                        @if ($canEditDate)
+                                            @php $dateAction = $date->status === 'cancelled' ? 'Ver esta data' : 'Alterar só esta data'; @endphp
+                                            <button type="button" wire:click="$dispatch('agenda-quick-edit', { eventId: {{ $date->id }} })" title="{{ $dateAction }}" aria-label="{{ $dateAction }}: {{ $dateLabel }}" class="inline-flex min-h-11 min-w-11 items-center justify-center justify-self-start rounded-xl border border-slate-200 text-primary-700 hover:bg-slate-50 dark:border-slate-700 dark:text-primary-300 dark:hover:bg-slate-800">
+                                                <x-nexus.glyph :name="$date->status === 'cancelled' ? 'eye' : 'pencil'" class="h-4 w-4" />
                                             </button>
-                                        @endcan
+                                        @endif
                                     </li>
                                 @endforeach
                             </ul>
@@ -632,7 +695,7 @@
             @endif
 
             @if ($tab === 'structure')
-                <div id="panel-structure" role="tabpanel" aria-labelledby="tab-structure" class="grid gap-6">
+                <div id="panel-structure" role="tabpanel" aria-labelledby="tab-structure" data-tour="event-structure" class="grid gap-6">
                 <p class="text-sm text-slate-600 dark:text-slate-300">Apoio logístico previsto e previsão de público (para secretaria, cantina e infraestrutura).</p>
                 <div>
                     <label for="event-expected" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Previsão de participantes</label>
@@ -672,7 +735,7 @@
             @endif
 
             @if ($tab === 'people')
-                <div id="panel-people" role="tabpanel" aria-labelledby="tab-people" class="grid min-w-0 gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                <div id="panel-people" role="tabpanel" aria-labelledby="tab-people" data-tour="event-notices" class="grid min-w-0 gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                     <div class="min-w-0">
                         <p class="text-sm font-semibold text-slate-900 dark:text-slate-100">Grupos do aviso</p>
                         <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Estes grupos recebem o texto quando o aviso no WhatsApp está ligado.</p>
@@ -707,19 +770,54 @@
                 @else
                     <x-ui.button type="submit">Salvar</x-ui.button>
                 @endif
-                <a href="{{ route('agenda.events.index') }}" wire:navigate class="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-4 text-sm font-semibold dark:border-slate-800">Voltar à agenda</a>
+                @if ($this->event)
+                    @can('create', \App\Models\Event::class)
+                        <a href="{{ route('agenda.events.create', ['duplicar' => $this->event->id]) }}" wire:navigate class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-4 text-sm font-semibold dark:border-slate-800">
+                            <x-nexus.glyph name="copy" class="h-4 w-4" />
+                            Duplicar
+                        </a>
+                    @endcan
+                @endif
+                <a href="{{ $returnUrl ?: route('agenda.events.index') }}" wire:navigate class="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-4 text-sm font-semibold dark:border-slate-800">Voltar à agenda</a>
             </div>
         </form>
 
-        @if ($this->event && $this->event->status !== 'cancelled')
-            <div class="mx-auto mt-8 max-w-3xl border-t border-slate-200 pt-8 dark:border-slate-800">
-                <h3 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Cancelar {{ $this->event->title }}</h3>
-                <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">O evento sai da agenda. A justificativa fica registrada.</p>
-                <label for="cancel-reason" class="mt-3 block text-xs font-semibold text-slate-700 dark:text-slate-200">Justificativa</label>
-                <textarea id="cancel-reason" wire:model="cancel_reason" rows="2" class="mt-1 w-full min-h-11 rounded-xl border border-slate-200 px-3 py-2 text-base dark:border-slate-800 dark:bg-slate-950"></textarea>
-                @error('cancel_reason') <x-nexus.inline-message>Escreva a justificativa para cancelar.</x-nexus.inline-message> @enderror
-                <x-ui.button type="button" variant="danger" class="mt-2" wire:click="cancelEvent" wire:confirm="Cancelar {{ $this->event->title }}? O evento sai da agenda.">Cancelar {{ $this->event->title }}</x-ui.button>
-            </div>
+        @if ($tab === 'main' && $this->event && $this->event->status !== 'cancelled')
+            @can('cancel', $this->event)
+                <div class="mx-auto mt-8 max-w-3xl border-t border-slate-200 pt-8 dark:border-slate-800" data-testid="event-cancel">
+                    <h3 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Cancelar este evento</h3>
+                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">O evento sai da agenda. Antes de cancelar, você confirma e escreve a justificativa, que fica registrada.</p>
+                    <x-ui.button type="button" variant="danger" class="mt-3" x-on:click="$dispatch('open-modal', 'cancel-event')">Cancelar evento…</x-ui.button>
+                </div>
+
+                <x-modal name="cancel-event" :show="$errors->has('cancel_reason')" focusable maxWidth="md">
+                    <form wire:submit="cancelEvent" role="dialog" aria-modal="true" aria-labelledby="cancel-event-title" class="bg-white dark:bg-slate-950">
+                        <header class="flex items-center justify-between gap-3 border-b border-slate-200 bg-red-50 px-4 py-4 dark:border-slate-800 dark:bg-red-950/40">
+                            <h2 id="cancel-event-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">Cancelar {{ $this->event->title }}?</h2>
+                            <button type="button" x-on:click="$dispatch('close')" aria-label="Fechar" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-300 dark:hover:bg-slate-900">
+                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+                            </button>
+                        </header>
+                        <div class="space-y-4 px-4 py-5">
+                            <div class="flex items-start gap-3">
+                                <span class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-700">
+                                    <x-nexus.glyph name="ban" class="h-6 w-6" />
+                                </span>
+                                <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                                    {{ $this->event->starts_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') }} · o evento sai da agenda e da lista de batismos em rascunho.
+                                </p>
+                            </div>
+                            <label for="cancel-reason" class="block text-xs font-semibold text-slate-700 dark:text-slate-200">Justificativa (fica registrada)</label>
+                            <textarea id="cancel-reason" wire:model="cancel_reason" rows="3" maxlength="2000" placeholder="Ex.: Reunião transferida para março." class="block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"></textarea>
+                            @error('cancel_reason') <x-nexus.inline-message>Escreva a justificativa para cancelar.</x-nexus.inline-message> @enderror
+                        </div>
+                        <footer class="flex flex-col gap-2 border-t border-slate-200 bg-slate-50 px-4 py-4 sm:flex-row sm:justify-end dark:border-slate-800 dark:bg-slate-900">
+                            <x-ui.button type="button" variant="secondary" x-on:click="$dispatch('close')">Voltar sem cancelar</x-ui.button>
+                            <x-ui.button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="cancelEvent">Sim, cancelar evento</x-ui.button>
+                        </footer>
+                    </form>
+                </x-modal>
+            @endcan
         @endif
     </x-ui.card>
 </div>

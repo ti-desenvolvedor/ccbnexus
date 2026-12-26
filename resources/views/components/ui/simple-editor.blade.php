@@ -5,6 +5,7 @@
     'live' => false,
     'placeholder' => 'Escreva aqui…',
     'bodyClass' => 'min-h-40',
+    'labelledby' => null,
 ])
 
 <div
@@ -145,6 +146,7 @@
             contenteditable="true"
             role="textbox"
             aria-multiline="true"
+            @if ($labelledby) aria-labelledby="{{ $labelledby }}" @endif
             data-placeholder="{{ $placeholder }}"
             class="simple-editor-body {{ $bodyClass }} max-h-96 overflow-y-auto rounded-b-xl px-3 py-2 text-sm leading-relaxed text-slate-800 outline-none dark:bg-slate-950 dark:text-slate-100 [&_b]:font-bold [&_em]:italic [&_i]:italic [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-bold [&_u]:underline [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5"
             @input="queue()"

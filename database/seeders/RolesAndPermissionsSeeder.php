@@ -24,6 +24,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'cancelar_evento',
             'visualizar_evento',
             'importar_eventos',
+            // Exclusão definitiva (em lote e duplicados). Só o Administrador por omissão.
+            'excluir_evento',
 
             // Usuários / acesso
             'gerenciar_usuarios',

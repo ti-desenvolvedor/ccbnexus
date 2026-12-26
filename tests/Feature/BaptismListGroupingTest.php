@@ -12,6 +12,7 @@ use App\Services\BaptismListDocumentBlocks;
 use App\Services\BaptismListDocxExporter;
 use App\Services\BaptismListGrouping;
 use App\Services\BaptismListReportBuilder;
+use App\Services\BaptismListSectionModels;
 use Carbon\Carbon;
 use Database\Seeders\CcbReferenceDataSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -149,7 +150,7 @@ class BaptismListGroupingTest extends TestCase
         $this->assertStringContainsString('<td class="date" rowspan="2">20/10</td>', $html);
         $this->assertSame(1, substr_count($html, '>20/10</td>'));
         $this->assertStringContainsString('<tr class="cont">', $html);
-        $this->assertStringContainsString('<p class="intro">', $html);
+        $this->assertStringContainsString('<div class="intro">', $html);
 
         $docx = tempnam(sys_get_temp_dir(), 'docx');
         file_put_contents($docx, app(BaptismListDocxExporter::class)->binary($report, BaptismListDocumentBlocks::orderedSections($report)));
@@ -178,7 +179,7 @@ class BaptismListGroupingTest extends TestCase
 
         $page = Livewire::actingAs($user)->test(BaptismListReportPage::class)
             ->assertSeeHtml('aria-label="Texto sem tabela"')
-            ->call('setSectionModel', 'batismos', \App\Services\BaptismListSectionModels::TEXT)
+            ->call('setSectionModel', 'batismos', BaptismListSectionModels::TEXT)
             ->assertHasNoErrors();
 
         $blocks = fn () => collect(BaptismListDocumentBlocks::build($report->fresh(['items', 'regional']), BaptismListDocumentBlocks::orderedSections($report->fresh(['items', 'regional']))))

@@ -1,4 +1,4 @@
-<div class="space-y-4">
+<div class="space-y-4" data-tour="users-scoped">
     <div>
         <h3 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Acessos escopados</h3>
         <p class="mt-1 text-xs text-slate-500">Cargos da igreja são outro menu. Isto define <strong>onde</strong> e <strong>que tipos</strong> o utilizador opera no sistema. Tipos vazios = todos no âmbito.</p>

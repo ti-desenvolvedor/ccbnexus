@@ -60,6 +60,7 @@ class BaptismListShareLinkTest extends TestCase
             ->assertSee('Prévia para revisão')
             ->assertSee('PRÉVIA — NÃO OFICIAL', false)
             ->assertSee('id="shared-print"', false)
+            ->assertSee('"Gráficos de segundo plano". */'."\n".'            -webkit-print-color-adjust: exact;', false)
             ->assertSee(route('baptism-list.shared.font', [$link->token, 'LiberationSansNarrow-Regular.ttf']), false)
             ->assertDontSee(route('secretaria.baptism-list.pdf', $report), false)
             ->assertDontSee(route('secretaria.baptism-list.font', 'LiberationSansNarrow-Regular.ttf'), false)
@@ -129,6 +130,39 @@ class BaptismListShareLinkTest extends TestCase
         $this->get($link->url())->assertNotFound()->assertSee('Sem versão aprovada no momento');
     }
 
+    public function test_approved_link_has_its_own_address_and_prints_without_watermark(): void
+    {
+        [$regional, $user, $report] = $this->bulletin();
+        $this->approve($report, $user);
+        $links = app(BaptismListShareLinks::class);
+        $approved = $links->create($report->fresh(), $user, BaptismListShareLink::KIND_APPROVED, $regional->id);
+        $preview = $links->create($report->fresh(), $user, BaptismListShareLink::KIND_PREVIEW, $regional->id);
+
+        $this->assertSame(url('/lista/aprovada/'.$approved->token), $approved->url());
+        $this->assertSame(url('/lista/revisao/'.$preview->token), $preview->url());
+
+        $this->get('/lista/revisao/'.$approved->token)->assertRedirect($approved->url());
+        $this->get('/lista/aprovada/'.$preview->token)->assertRedirect($preview->url());
+        $this->get('/lista/aprovada/'.str_repeat('b', 48))->assertNotFound()->assertSee('link da versão aprovada');
+
+        $printCss = function (string $html): string {
+            $start = strrpos($html, '@media print');
+
+            return $start === false ? '' : substr($html, $start, strpos($html, '</style>', $start) - $start);
+        };
+        $hideOnPaper = '.sheet-page::after { content: none !important; display: none !important; }';
+        $approvedPage = $this->get($approved->url())->assertOk()->assertSee('APROVADA EM', false)->getContent();
+        $this->assertStringContainsString($hideOnPaper, $printCss($approvedPage));
+
+        app(BaptismListReportBuilder::class)->generateOrSync($regional->id, Carbon::parse('2026-10-15'), $user, true);
+        $previewPage = $this->get($preview->url())->assertOk()->assertSee('PRÉVIA — NÃO OFICIAL', false)->getContent();
+        $this->assertStringContainsString('size: A4', $printCss($previewPage));
+        $this->assertStringNotContainsString($hideOnPaper, $printCss($previewPage));
+
+        $this->get(route('baptism-list.shared.login', $approved->token))->assertRedirect(route('login'));
+        $this->actingAs($user)->get(route('baptism-list.shared.login', $approved->token))->assertRedirect($approved->url());
+    }
+
     public function test_revoked_expired_and_unknown_links_are_not_found(): void
     {
         [$regional, $user, $report] = $this->bulletin();
@@ -151,6 +185,41 @@ class BaptismListShareLinkTest extends TestCase
 
         $this->get('/lista/revisao/'.str_repeat('a', 48))->assertNotFound();
         $this->get('/lista/revisao/curto')->assertNotFound();
+    }
+
+    public function test_approved_link_lasts_15_or_30_days_and_preview_stays_at_seven(): void
+    {
+        [$regional, $user, $report] = $this->bulletin();
+        $this->approve($report, $user);
+        session(['nexus.active_regional_id' => $regional->id]);
+        $near = fn (BaptismListShareLink $link, int $days) => $link->expires_at->between(now()->addDays($days)->subMinute(), now()->addDays($days)->addMinute());
+
+        Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->assertSee('Gerar link por 15 dias')
+            ->assertSee('Gerar link por 30 dias')
+            ->call('createShareLink', BaptismListShareLink::KIND_APPROVED, 15)
+            ->assertHasNoErrors();
+        $approved = BaptismListShareLink::query()->where('kind', BaptismListShareLink::KIND_APPROVED)->firstOrFail();
+        $this->assertTrue($near($approved, 15));
+        $this->assertDatabaseHas('activity_log', ['event' => 'share_link_created', 'properties->valid_days' => 15]);
+
+        $links = app(BaptismListShareLinks::class);
+        $this->travel(14)->days();
+        $links->renew($report->fresh(), $approved->id, $user, $regional->id, 30);
+        $this->assertTrue($near($approved->fresh(), 30));
+        $this->travel(29)->days();
+        $this->get($approved->url())->assertOk();
+
+        $preview = $links->create($report->fresh(), $user, BaptismListShareLink::KIND_PREVIEW, $regional->id, 30);
+        $this->assertTrue($near($preview, 7));
+
+        try {
+            $links->renew($report->fresh(), $approved->id, $user, $regional->id, 365);
+            $this->fail('Prazo fora de 15 ou 30 dias foi aceito.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('shareLink', $e->errors());
+        }
+        $this->assertTrue($near($approved->fresh(), 1));
     }
 
     public function test_renew_extends_validity_by_seven_days(): void
@@ -284,6 +353,7 @@ class BaptismListShareLinkTest extends TestCase
         $this->get($link->url())
             ->assertSee('Publicação aprovada.')
             ->assertSee('APROVADA EM', false)
+            ->assertSee('Reportar ajuste')
             ->assertDontSee('Marcar como conferido')
             ->assertDontSee('Aprovar publicação');
     }
@@ -306,8 +376,10 @@ class BaptismListShareLinkTest extends TestCase
 
         $this->actingAs($outsider)->get($link->url())
             ->assertOk()
-            ->assertSee('Sua conta não pode conferir esta lista.')
-            ->assertDontSee('Marcar como conferido');
+            ->assertSee('id="shared-annotate-toggle"', false)
+            ->assertDontSee('Marcar como conferido')
+            ->assertDontSee('<dialog id="shared-dialog-check"', false)
+            ->assertDontSee('Aprovar publicação');
         $this->post(route('baptism-list.shared.check', $link->token), ['report' => $newer->id])->assertForbidden();
         $this->post(route('baptism-list.shared.approve', $link->token), ['report' => $newer->id])->assertForbidden();
         $this->assertDatabaseCount('baptism_list_report_checks', 0);

@@ -383,7 +383,7 @@ class BaptismListReportBuilder
                 $report->items()->delete();
                 $report->checks()->delete();
                 $meta = array_merge($report->meta ?? [], ['section_periods' => $resolvedPeriods]);
-                unset($meta['confirmation'], $meta['publication'], $meta['rejection']);
+                unset($meta['confirmation'], $meta['publication'], $meta['rejection'], $meta['auto_sync']);
                 $nextStatus = $report->status === BaptismListReport::STATUS_ARCHIVED
                     ? BaptismListReport::STATUS_ARCHIVED
                     : BaptismListReport::STATUS_DRAFT;
@@ -412,7 +412,9 @@ class BaptismListReportBuilder
                     'status' => BaptismListReport::STATUS_DRAFT,
                     'generated_by' => $user->id,
                     'generated_at' => now(),
-                    'meta' => ['section_periods' => $resolvedPeriods] + $this->regionalOrderMeta($regionalId),
+                    'meta' => ['section_periods' => $resolvedPeriods]
+                        + $this->regionalOrderMeta($regionalId)
+                        + $this->regionalSectionModelsMeta($regionalId),
                 ]);
                 $visibilityMap = [];
             }
@@ -485,6 +487,59 @@ class BaptismListReportBuilder
     }
 
     /**
+     * @return array{section_models?: array<string, array{model?: string, marking?: bool}>}
+     */
+    protected function regionalSectionModelsMeta(int $regionalId): array
+    {
+        $defaults = BaptismListSectionModels::regionalDefaults($regionalId);
+
+        return $defaults ? ['section_models' => $defaults] : [];
+    }
+
+    /**
+     * Se a lista, gerada agora com os períodos dela, sairia diferente do que está gravado.
+     */
+    public function isOutdated(BaptismListReport $report): bool
+    {
+        $issue = $report->issue_date->copy()->startOfDay();
+        $periodEnd = $this->periodEndForIssue($issue);
+        $defaults = $this->defaultSectionPeriods($issue);
+        $preserved = is_array($report->meta['section_periods'] ?? null) ? $report->meta['section_periods'] : [];
+        $periods = $this->normalizeSectionPeriods($preserved ?: $defaults, $defaults);
+        $regionalId = (int) $report->regional_id;
+
+        $fresh = [
+            ...$this->collectEventItems($regionalId, $issue->copy(), $periodEnd, $periods),
+            ...$this->collectCollections($regionalId, $issue->copy(), $periodEnd),
+            ...$this->collectChanges($regionalId, $issue->copy(), $periodEnd),
+            ...$this->collectNotices($regionalId, $issue->copy(), $periodEnd),
+        ];
+        $stored = $report->items()->orderBy('sort_order')->get()
+            ->map(fn (BaptismListReportItem $item) => [
+                'section_key' => $item->section_key,
+                'source_type' => $item->source_type,
+                'source_id' => $item->source_id,
+                'payload' => $item->payload,
+            ])
+            ->all();
+
+        return $this->itemSignature($fresh) !== $this->itemSignature($stored);
+    }
+
+    /**
+     * @param  array<int, array{section_key: string, source_type: string, source_id: mixed, payload: mixed}>  $items
+     */
+    private function itemSignature(array $items): string
+    {
+        return json_encode(array_map(fn (array $item) => [
+            (string) $item['section_key'],
+            (string) $item['source_type'],
+            $item['source_id'] === null ? null : (int) $item['source_id'],
+            json_decode((string) json_encode($item['payload'] ?? []), true),
+        ], array_values($items))) ?: '';
+    }
+
+    /**
      * @return array<string, bool>
      */
     protected function visibilityMap(BaptismListReport $report): array
@@ -509,7 +564,7 @@ class BaptismListReportBuilder
             ->with(['eventType', 'location', 'regional', 'parent', 'roleAssignments.roleTemplate', 'roleAssignments.user'])
             ->where('regional_id', $regionalId)
             ->where('include_on_baptism_list', true)
-            ->whereNotIn('status', ['cancelled', 'rejected', 'draft'])
+            ->notCancelled(['cancelled', 'rejected', 'draft'])
             // Pais = 1.ª data da série; filhos = datas seguintes (planners são estritamente posteriores).
             ->whereBetween('starts_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
             // A lista gerada entra em revisão: datas que já passaram não saem nela.
@@ -536,7 +591,8 @@ class BaptismListReportBuilder
                 default => $preset?->report_layout ?? 'list_only',
             };
 
-            $audienceIntro = $event->eventType?->meta['report_audience_intro']
+            $audienceIntro = EventService::bulletinAudience($event)
+                ?? $event->eventType?->meta['report_audience_intro']
                 ?? self::DEFAULT_AUDIENCE_INTROS[$section]
                 ?? null;
 

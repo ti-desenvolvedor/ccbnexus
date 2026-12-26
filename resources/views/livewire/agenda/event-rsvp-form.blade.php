@@ -52,7 +52,7 @@
 
             <div class="mt-6 flex flex-wrap gap-2">
                 <x-ui.button type="button" wire:click="proceedFromStep1">Continuar</x-ui.button>
-                <a href="{{ route('agenda.events.index') }}" wire:navigate class="inline-flex items-center rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold dark:border-slate-800">Voltar à lista</a>
+                <a href="{{ \App\Support\AgendaListReturn::url() }}" wire:navigate class="inline-flex items-center rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold dark:border-slate-800">Voltar à lista</a>
             </div>
         </x-ui.card>
     @endif

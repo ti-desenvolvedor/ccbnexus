@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Process;
     {--build : Forca npm run build mesmo com o build atualizado}
     {--with-uploads : Envia tambem os uploads locais (storage/app/public), sobrescrevendo os do servidor}
 ')]
-#[Description('Publica o site (FTP+SSH). Nunca zera a base: só migrate --force (aditivo), seed de catálogo e optimize. O .env do servidor nunca é enviado.')]
+#[Description('Publica o site (FTP+SSH). Nunca zera a base: só migrate --force (aditivo), permissões (seeders de dados só na primeira vez) e optimize. O .env do servidor nunca é enviado.')]
 class DeploySiteCommand extends Command
 {
     private const DELTA_PATH = 'ftp-deploy-delta';

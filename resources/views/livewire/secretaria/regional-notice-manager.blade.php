@@ -1,13 +1,16 @@
-<div class="space-y-4">
+<div class="space-y-4" data-tour="notices-page">
     <div>
         <h1 class="text-xl font-semibold text-slate-900 dark:text-slate-100">Avisos do boletim</h1>
         <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
             Permanentes (Halloween, Eleições…) entram em todas as listas. Os demais entram quando a vigência cruza o período da lista (não a data de emissão).
         </p>
+        <x-nexus.screen-tour id="secretaria-bulletin" />
     </div>
 
     @if (! $activeRegionalId)
-        <x-nexus.alert tone="warning">Selecione uma regional no topo para listar e cadastrar avisos.</x-nexus.alert>
+        <x-nexus.alert tone="warning" data-tour="notices-context">Selecione uma regional no topo para listar e cadastrar avisos.</x-nexus.alert>
+    @else
+        <p data-tour="notices-context" class="text-sm text-slate-600 dark:text-slate-300">Os avisos desta tela são da regional ativa.</p>
     @endif
 
     @if (session('status'))
@@ -15,7 +18,7 @@
     @endif
 
     @if ($activeRegionalId)
-        <form wire:submit="save" data-progress="marked" class="grid w-full min-w-0 gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-2 dark:border-slate-800">
+        <form wire:submit="save" data-progress="marked" data-tour="notices-form" class="grid w-full min-w-0 gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-2 dark:border-slate-800">
             <x-nexus.form-progress />
             <div class="md:col-span-2">
                 <label for="notice-title" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Título</label>
@@ -123,7 +126,7 @@
         </div>
     </div>
 
-    <ul class="divide-y rounded-xl border border-slate-200 dark:border-slate-800">
+    <ul data-tour="notices-list" class="divide-y rounded-xl border border-slate-200 dark:border-slate-800">
         @forelse ($notices as $n)
             <li wire:key="notice-{{ $n->id }}" class="flex flex-col gap-2 p-3 text-sm sm:flex-row sm:items-start sm:justify-between">
                 <div class="min-w-0">

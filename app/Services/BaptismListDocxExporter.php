@@ -7,6 +7,7 @@ use App\Support\SimpleRichText;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
+use PhpOffice\PhpWord\Element\AbstractContainer;
 use PhpOffice\PhpWord\Element\Footer;
 use PhpOffice\PhpWord\Element\Section;
 use PhpOffice\PhpWord\Element\TextRun;
@@ -167,9 +168,19 @@ class BaptismListDocxExporter
         );
     }
 
+    /**
+     * A primeira página tem cabeçalho próprio (sem "continua"); com isso o Word também passa a usar
+     * um rodapé próprio na primeira página, que precisa do mesmo conteúdo.
+     */
     private function addFooter(Section $section, BaptismListReport $report): void
     {
-        $footer = $section->addFooter();
+        foreach ([Footer::FIRST, Footer::AUTO] as $type) {
+            $this->writeFooter($section->addFooter($type), $report);
+        }
+    }
+
+    private function writeFooter(Footer $footer, BaptismListReport $report): void
+    {
         $usable = (int) Converter::cmToTwip(BaptismListDocumentLayout::PAGE_WIDTH_CM)
             - (2 * (int) Converter::cmToTwip(BaptismListDocumentLayout::MARGIN_SIDE_CM));
         $left = (int) round($usable * 0.50);
@@ -243,10 +254,9 @@ class BaptismListDocxExporter
                     'cellMargin' => 30,
                 ]);
                 $box->addRow(null, ['cantSplit' => true]);
-                $box->addCell($this->columnWidth, ['borderSize' => 4, 'borderColor' => '000000'])->addText(
-                    htmlspecialchars((string) $block['intro'], ENT_XML1 | ENT_QUOTES, 'UTF-8'),
-                    $this->font(),
-                    $this->paragraph(['alignment' => 'both'])
+                $this->writeHtml(
+                    $box->addCell($this->columnWidth, ['borderSize' => 4, 'borderColor' => '000000']),
+                    (string) ($block['intro_html'] ?? SimpleRichText::toHtml((string) $block['intro']))
                 );
             }
             $this->addDataTable($section, $block['rows'] ?? [], ! ($block['marking'] ?? false));
@@ -297,7 +307,9 @@ class BaptismListDocxExporter
             return;
         }
         if ($kind === 'list') {
-            if (($part['lead'] ?? '') !== '') {
+            if (($part['lead_html'] ?? '') !== '') {
+                $this->writeHtml($section, (string) $part['lead_html']);
+            } elseif (($part['lead'] ?? '') !== '') {
                 $section->addText((string) $part['lead'], $this->font(), $this->paragraph(['alignment' => 'both']));
             }
             foreach ($part['items'] ?? [] as $line) {
@@ -495,7 +507,7 @@ class BaptismListDocxExporter
         return $widths;
     }
 
-    private function writeHtml(Section $section, string $html): void
+    private function writeHtml(AbstractContainer $section, string $html): void
     {
         $html = trim($html);
         if ($html === '') {
@@ -509,7 +521,7 @@ class BaptismListDocxExporter
         libxml_use_internal_errors($previous);
         $body = $dom->getElementsByTagName('body')->item(0);
         if (! $body instanceof DOMElement) {
-            $section->addText(trim(html_entity_decode(strip_tags($html))), $this->font(), $this->paragraph(['alignment' => 'both']));
+            $section->addText(htmlspecialchars(trim(html_entity_decode(strip_tags($html))), ENT_XML1 | ENT_QUOTES, 'UTF-8'), $this->font(), $this->paragraph(['alignment' => 'both']));
 
             return;
         }
@@ -517,21 +529,33 @@ class BaptismListDocxExporter
         $this->writeBlockNodes($section, $body);
     }
 
-    private function writeBlockNodes(Section $section, DOMNode $node): void
+    private function writeBlockNodes(AbstractContainer $section, DOMNode $node): void
     {
+        $run = null;
         foreach ($node->childNodes as $child) {
-            if ($child->nodeType === XML_TEXT_NODE) {
-                $text = trim($child->textContent ?? '');
-                if ($text !== '') {
-                    $section->addText($text, $this->font(), $this->paragraph(['alignment' => 'both']));
+            $tag = $child instanceof DOMElement ? strtolower($child->nodeName) : '';
+            if (! in_array($tag, ['ul', 'ol', 'p', 'div', 'br'], true)) {
+                if ($child->nodeType === XML_TEXT_NODE && trim($child->textContent ?? '') === '' && $run === null) {
+                    continue;
                 }
+                if ($child->nodeType !== XML_TEXT_NODE && ! $child instanceof DOMElement) {
+                    continue;
+                }
+                $wrapper = $child->ownerDocument->createElement('span');
+                $wrapper->appendChild($child->nodeType === XML_TEXT_NODE && $run === null
+                    ? $child->ownerDocument->createTextNode(ltrim($child->textContent ?? ''))
+                    : $child->cloneNode(true));
+                $run ??= $section->addTextRun($this->paragraph(['alignment' => 'both']));
+                $this->appendInline($run, $wrapper, []);
 
                 continue;
             }
-            if (! $child instanceof DOMElement) {
+            $run = null;
+            if ($tag === 'p' || $tag === 'div') {
+                $this->writeBlockNodes($section, $child);
+
                 continue;
             }
-            $tag = strtolower($child->nodeName);
             if ($tag === 'ul' || $tag === 'ol') {
                 foreach ($child->childNodes as $item) {
                     if (! $item instanceof DOMElement || strtolower($item->nodeName) !== 'li') {
@@ -544,11 +568,6 @@ class BaptismListDocxExporter
 
                 continue;
             }
-            if ($tag === 'br') {
-                continue;
-            }
-            $run = $section->addTextRun($this->paragraph(['alignment' => 'both']));
-            $this->appendInline($run, $child, []);
         }
     }
 
@@ -562,7 +581,7 @@ class BaptismListDocxExporter
             if ($child->nodeType === XML_TEXT_NODE) {
                 $text = $child->textContent ?? '';
                 if ($text !== '') {
-                    $run->addText($text, $this->font(BaptismListDocumentLayout::BODY_PT, (bool) ($style['bold'] ?? false), null, (bool) ($style['italic'] ?? false), (bool) ($style['underline'] ?? false)));
+                    $run->addText(htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8'), $this->font(BaptismListDocumentLayout::BODY_PT, (bool) ($style['bold'] ?? false), null, (bool) ($style['italic'] ?? false), (bool) ($style['underline'] ?? false)));
                 }
 
                 continue;

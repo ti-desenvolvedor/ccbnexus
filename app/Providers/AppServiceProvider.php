@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Mail\PasswordResetLinkMail;
 use App\Services\Auth\ImpersonationService;
 use App\Services\Auth\PwnedPasswordService;
+use App\Services\BaptismListAutoSync;
 use App\Support\DatabaseSafety;
 use App\Support\MaintenanceResponseHardener;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
@@ -53,6 +54,7 @@ class AppServiceProvider extends ServiceProvider
         $this->ensureUploadDirectoriesExist();
         $this->configurePasswordDefaults();
         $this->app->singleton(UncompromisedVerifier::class, PwnedPasswordService::class);
+        $this->app->singleton(BaptismListAutoSync::class);
         $this->usePlainPasswordResetMail();
         $this->tagActivityWhileImpersonating();
 

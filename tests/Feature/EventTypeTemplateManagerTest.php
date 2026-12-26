@@ -129,6 +129,98 @@ class EventTypeTemplateManagerTest extends TestCase
         $this->assertTrue($created->is_active);
     }
 
+    public function test_manager_edits_acronym_full_name_order_and_defaults(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(CcbReferenceDataSeeder::class);
+
+        $user = User::factory()->create(['is_super_admin' => true]);
+        $rla = EventType::query()->where('slug', 'rla')->firstOrFail();
+
+        Livewire::actingAs($user)
+            ->test(EventTypeTemplateManager::class)
+            ->call('edit', $rla->id)
+            ->set('full_name', 'Reunião Local Administrativa')
+            ->set('sort_order', 5)
+            ->set('is_active', false)
+            ->set('include_on_bulletin', false)
+            ->set('whatsapp_enabled', true)
+            ->set('scopes', ['regional', 'administration'])
+            ->call('save')
+            ->assertHasNoErrors()
+            ->set('search', 'local administrativa')
+            ->assertSee('RLA');
+
+        $rla->refresh();
+        $this->assertSame('rla', $rla->slug);
+        $this->assertSame('Reunião Local Administrativa', $rla->full_name);
+        $this->assertSame('RLA — Reunião Local Administrativa', $rla->select_label);
+        $this->assertSame(5, $rla->sort_order);
+        $this->assertFalse($rla->is_active);
+        $this->assertFalse($rla->meta['default_include_on_baptism_list']);
+        $this->assertTrue($rla->meta['default_whatsapp_enabled']);
+        $this->assertSame('rla', $rla->meta['report_section']);
+        $this->assertTrue($rla->allowsAdministrationScope());
+    }
+
+    public function test_only_super_admin_changes_where_the_type_can_be_used(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(CcbReferenceDataSeeder::class);
+
+        $user = User::factory()->create(['is_super_admin' => false]);
+        $user->givePermissionTo('gerenciar_avisos');
+        $rla = EventType::query()->where('slug', 'rla')->firstOrFail();
+
+        Livewire::actingAs($user)
+            ->test(EventTypeTemplateManager::class)
+            ->call('edit', $rla->id)
+            ->set('full_name', 'Reunião Local Administrativa')
+            ->set('scopes', ['regional', 'administration'])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $rla->refresh();
+        $this->assertSame('Reunião Local Administrativa', $rla->full_name);
+        $this->assertSame(['regional'], $rla->allowedScopes());
+    }
+
+    public function test_type_in_use_cannot_be_deleted_but_unused_type_can(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(CcbReferenceDataSeeder::class);
+
+        $user = User::factory()->create(['is_super_admin' => true]);
+        $used = EventType::query()->where('slug', 'rla')->firstOrFail();
+        $regional = Regional::query()->create(['name' => 'Regional Teste', 'slug' => 'regional-teste']);
+        Event::query()->create([
+            'regional_id' => $regional->id,
+            'event_type_id' => $used->id,
+            'title' => 'RLA de teste',
+            'starts_at' => '2027-03-10 19:30:00',
+            'ends_at' => '2027-03-10 21:00:00',
+            'status' => 'published',
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(EventTypeTemplateManager::class)
+            ->call('edit', $used->id)
+            ->call('delete')
+            ->assertHasErrors('delete');
+
+        $this->assertNotNull($used->fresh());
+
+        $unused = EventType::query()->create(['name' => 'Tipo de teste', 'slug' => 'tipo-de-teste', 'is_active' => true, 'sort_order' => 999]);
+
+        Livewire::actingAs($user)
+            ->test(EventTypeTemplateManager::class)
+            ->call('edit', $unused->id)
+            ->call('delete')
+            ->assertHasNoErrors();
+
+        $this->assertNull($unused->fresh());
+    }
+
     public function test_templates_page_requires_permission(): void
     {
         $this->seed(RolesAndPermissionsSeeder::class);

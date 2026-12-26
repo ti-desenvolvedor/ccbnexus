@@ -7,19 +7,34 @@ use App\Models\Event;
 use App\Models\WhatsAppNotice;
 use App\Models\WhatsAppNoticeTemplate;
 use App\Services\OrganizationalContextService;
+use App\Services\WhatsAppNoticeQueueCriteria;
+use App\Services\WhatsAppNoticeQueueQuery;
 use App\Services\WhatsAppNoticeService;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use InvalidArgumentException;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class WhatsAppNotificationsCenter extends Component
 {
+    use AuthorizesRequests;
     use UsesAccountPagination;
     use WithPagination;
 
     protected $paginationTheme = 'tailwind';
 
+    #[Url(as: 'q', except: '')]
     public string $search = '';
 
+    #[Url(as: 'ocultar_passados', except: true)]
+    public bool $hidePast = true;
+
+    #[Url(as: 'envio', except: WhatsAppNoticeQueueCriteria::SEND_ALL)]
+    public string $sendFilter = WhatsAppNoticeQueueCriteria::SEND_ALL;
+
+    #[Locked]
     public ?int $selected_event_id = null;
 
     public ?int $selected_template_id = null;
@@ -28,6 +43,7 @@ class WhatsAppNotificationsCenter extends Component
 
     public string $body_final = '';
 
+    #[Locked]
     public ?int $active_notice_id = null;
 
     /** @var array<int, string> */
@@ -38,10 +54,33 @@ class WhatsAppNotificationsCenter extends Component
         $this->resetPage();
     }
 
+    public function updatingHidePast(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingSendFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function mount(): void
+    {
+        $this->authorize('viewAny', WhatsAppNotice::class);
+        if (! in_array($this->sendFilter, [
+            WhatsAppNoticeQueueCriteria::SEND_ALL,
+            WhatsAppNoticeQueueCriteria::SEND_PENDING,
+            WhatsAppNoticeQueueCriteria::SEND_SENT,
+        ], true)) {
+            $this->sendFilter = WhatsAppNoticeQueueCriteria::SEND_ALL;
+        }
+    }
+
     public function openEditor(int $eventId): void
     {
         $event = Event::query()->with(['whatsappNoticeTemplate', 'location', 'eventType'])->findOrFail($eventId);
         $this->authorize('update', $event);
+        $this->assertActiveRegional($event);
 
         if (! $event->whatsapp_enabled) {
             $this->addError('selected_event_id', __('WhatsApp não está ativo neste evento.'));
@@ -68,16 +107,22 @@ class WhatsAppNotificationsCenter extends Component
 
         $event = Event::query()->with(['location', 'eventType'])->findOrFail($eventId);
         $this->authorize('update', $event);
+        $this->assertActiveRegional($event);
 
         $template = WhatsAppNoticeTemplate::query()->where('is_active', true)->findOrFail($tplId);
-
         $this->authorize('createFromEvent', [WhatsAppNotice::class, $event]);
 
-        $notice = $service->createDraftFromEvent($event, $template, auth()->user(), [
-            'signature' => $event->regional?->name
-                ? ("*A Administração*\n*{$event->regional->name}*")
-                : '',
-        ]);
+        try {
+            $notice = $service->createDraftFromEvent($event, $template, auth()->user(), [
+                'signature' => $event->regional?->name
+                    ? ("*A Administração*\n*{$event->regional->name}*")
+                    : '',
+            ]);
+        } catch (InvalidArgumentException $e) {
+            $this->addError('selected_template_id', $e->getMessage());
+
+            return;
+        }
 
         $this->active_notice_id = $notice->id;
         $this->body_final = $notice->body_final;
@@ -89,9 +134,17 @@ class WhatsAppNotificationsCenter extends Component
             return;
         }
         $notice = WhatsAppNotice::query()->findOrFail($this->active_notice_id);
-        $this->authorize('view', $notice);
+        $this->authorize('update', $notice);
+        $this->assertActiveRegionalForNotice($notice);
 
-        $updated = $service->updateDraftText($notice, $this->body_final);
+        try {
+            $updated = $service->updateDraftText($notice, $this->body_final);
+        } catch (InvalidArgumentException $e) {
+            $this->addError('body_final', $e->getMessage());
+
+            return;
+        }
+
         $this->body_final = $updated->body_final;
         session()->flash('status', __('Rascunho atualizado.'));
     }
@@ -103,8 +156,16 @@ class WhatsAppNotificationsCenter extends Component
         }
         $notice = WhatsAppNotice::query()->findOrFail($this->active_notice_id);
         $this->authorize('markSent', $notice);
+        $this->assertActiveRegionalForNotice($notice);
 
-        $service->markSentManual($notice, auth()->user());
+        try {
+            $service->markSentManual($notice, auth()->user());
+        } catch (InvalidArgumentException $e) {
+            $this->addError('active_notice_id', $e->getMessage());
+
+            return;
+        }
+
         session()->flash('status', __('Marcado como enviado (manual).'));
     }
 
@@ -124,74 +185,69 @@ class WhatsAppNotificationsCenter extends Component
         return 'https://api.whatsapp.com/send/?text='.$encoded;
     }
 
-    public function render(OrganizationalContextService $context)
-    {
+    public function render(
+        OrganizationalContextService $context,
+        WhatsAppNoticeQueueQuery $queue,
+        WhatsAppNoticeService $service,
+    ) {
         $this->authorize('viewAny', WhatsAppNotice::class);
 
         $user = auth()->user();
-
-        $query = Event::query()
-            ->with(['regional', 'eventType'])
-            ->where('is_occurrence', false)
-            ->whereNull('parent_event_id')
-            ->where('whatsapp_enabled', true)
-            ->orderByDesc('starts_at');
-
-        if (! $user->isSuperAdmin()) {
-            $ids = $user->accessibleRegionalIds();
-            $query->whereIn('regional_id', $ids === [] ? [-1] : $ids);
-        }
-
         $rid = $context->activeRegionalId();
-        if ($rid) {
-            $query->where('regional_id', $rid);
-        }
 
-        if ($this->search !== '') {
-            $s = '%'.$this->search.'%';
-            $query->where('title', 'like', $s);
-        }
+        $events = $queue->paginate(
+            $user,
+            $rid,
+            new WhatsAppNoticeQueueCriteria(
+                search: $this->search,
+                hidePast: $this->hidePast,
+                sendStatus: $this->sendFilter,
+            ),
+            $this->paginatePerPage(),
+        );
 
-        $templatesQuery = WhatsAppNoticeTemplate::query()
-            ->where('is_active', true)
-            ->orderByDesc('is_default')
-            ->orderBy('name');
-
-        if (! $user->isSuperAdmin()) {
-            $ids = $user->accessibleRegionalIds();
-            $templatesQuery->where(function ($q) use ($ids) {
-                $q->whereIn('regional_id', $ids)->orWhereNull('regional_id');
-            });
-        }
-
-        if ($rid) {
-            $templatesQuery->where(function ($q) use ($rid) {
-                $q->where('regional_id', $rid)->orWhereNull('regional_id');
-            });
-        }
-
-        $templates = $templatesQuery->get();
+        $templates = $queue->templatesFor($user, $rid);
 
         $history = [];
         $targetGroups = [];
+        $activeNotice = null;
+        $selectedEvent = null;
         if ($this->selected_event_id) {
-            $history = WhatsAppNotice::query()
-                ->where('event_id', $this->selected_event_id)
-                ->orderByDesc('created_at')
-                ->limit(10)
-                ->get();
-
             $selectedEvent = Event::query()->with('whatsappGroups')->find($this->selected_event_id);
             if ($selectedEvent) {
-                $targetGroups = app(WhatsAppNoticeService::class)->targetGroupNames($selectedEvent);
+                $this->authorize('view', $selectedEvent);
+                $history = $queue->historyForEvent($selectedEvent);
+                $targetGroups = $service->targetGroupNames($selectedEvent);
+            }
+            if ($this->active_notice_id) {
+                $activeNotice = WhatsAppNotice::query()->with('sender')->find($this->active_notice_id);
+                if ($activeNotice) {
+                    $this->authorize('view', $activeNotice);
+                }
             }
         }
 
         return view('livewire.agenda.whatsapp-notifications-center', [
-            'events' => $query->paginate($this->paginatePerPage()),
+            'events' => $events,
             'templates' => $templates,
             'history' => $history,
             'targetGroups' => $targetGroups,
+            'activeNotice' => $activeNotice,
+            'selectedEvent' => $selectedEvent,
+            'activeRegionalId' => $rid,
+            'noticeService' => $service,
         ]);
+    }
+
+    protected function assertActiveRegional(Event $event): void
+    {
+        $rid = app(OrganizationalContextService::class)->activeRegionalId();
+        abort_unless($rid && (int) $event->regional_id === (int) $rid, 403);
+    }
+
+    protected function assertActiveRegionalForNotice(WhatsAppNotice $notice): void
+    {
+        $rid = app(OrganizationalContextService::class)->activeRegionalId();
+        abort_unless($rid && (int) $notice->regional_id === (int) $rid, 403);
     }
 }

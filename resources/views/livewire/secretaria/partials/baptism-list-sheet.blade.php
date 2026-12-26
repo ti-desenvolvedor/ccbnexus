@@ -66,6 +66,7 @@
     x-effect="expanded; $nextTick(() => fit())"
     {{-- sticky cria camada própria: ao ampliar ela precisa subir acima da barra do topo (z-30) e do menu (z-50). --}}
     :class="expanded && 'z-[70]'"
+    data-tour="baptism-sheet"
     class="{{ $sheetWrapper ?? 'relative' }} {{ $sheetHeight ?? 'h-[calc(100vh-6rem)]' }}"
 >
     <div x-cloak x-show="expanded" x-transition.opacity x-on:click="expanded = false" class="fixed inset-0 z-[65] bg-slate-950/60" aria-hidden="true"></div>
@@ -93,6 +94,7 @@
                 </span>
                 <button
                     type="button"
+                    data-tour="baptism-sheet-expand"
                     x-on:click="expanded = ! expanded"
                     class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-200 dark:hover:bg-slate-800"
                     :aria-pressed="expanded"

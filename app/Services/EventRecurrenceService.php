@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Event;
+use App\Services\Agenda\EventSchedulePeriod;
+use App\Services\Recurrence\AgendaSeriesStart;
 use App\Services\Recurrence\MonthlyNthRecurrencePlanner;
 use App\Services\Recurrence\YearlyRecurrencePlanner;
 use Carbon\Carbon;
@@ -43,6 +45,7 @@ class EventRecurrenceService
         'other_materials_note',
         'include_on_baptism_list',
         'has_libras',
+        'report_color',
         'whatsapp_enabled',
         'whatsapp_notice_template_id',
         'dress_code',
@@ -52,7 +55,58 @@ class EventRecurrenceService
     public function __construct(
         protected MonthlyNthRecurrencePlanner $monthlyNth,
         protected YearlyRecurrencePlanner $yearly,
+        protected AgendaSeriesStart $seriesStart,
+        protected EventSchedulePeriod $schedulePeriod,
     ) {}
+
+    /**
+     * Enquanto a data da série ainda não passou, o início mensal acompanha a regra.
+     * Datas já encerradas ficam como histórico. O mesmo evento continua editável.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function alignOpenSeriesStart(array $data, ?Event $existing = null): array
+    {
+        $frequency = array_key_exists('recurrence_frequency', $data)
+            ? $data['recurrence_frequency']
+            : $existing?->recurrence_frequency;
+
+        if ($frequency !== 'monthly_nth') {
+            return $data;
+        }
+
+        $config = array_key_exists('recurrence_config', $data)
+            ? $data['recurrence_config']
+            : $existing?->recurrence_config;
+
+        if (! is_array($config) || ! $this->seriesStart->configIsComplete($config)) {
+            return $data;
+        }
+
+        $startsAt = $data['starts_at'] ?? $existing?->starts_at;
+        $endsAt = $data['ends_at'] ?? $existing?->ends_at;
+        if ($startsAt === null || $startsAt === '' || $endsAt === null || $endsAt === '') {
+            return $data;
+        }
+
+        try {
+            $start = Carbon::parse($startsAt);
+            $end = Carbon::parse($endsAt);
+        } catch (\Throwable) {
+            return $data;
+        }
+
+        $aligned = $this->seriesStart->alignOpenStart($start, $end, $config, now());
+        if ($aligned->equalTo($start)) {
+            return $data;
+        }
+
+        $data['starts_at'] = $aligned;
+        $data['ends_at'] = $this->schedulePeriod->endAfterKeepingDuration($aligned, $start, $end);
+
+        return $data;
+    }
 
     /**
      * Gera ocorrências filhas (semanal ou mensal «énésimo dia da semana») até recurrence_until ou limite.

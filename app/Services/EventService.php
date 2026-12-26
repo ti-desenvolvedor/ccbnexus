@@ -7,12 +7,17 @@ use App\Models\Approval;
 use App\Models\Event;
 use App\Models\EventType;
 use App\Models\User;
+use App\Support\SimpleRichText;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class EventService
 {
+    public const BULLETIN_AUDIENCE_KEY = 'bulletin_audience';
+
+    public const BULLETIN_AUDIENCE_MAX = 3000;
+
     public function __construct(
         protected EventRecurrenceService $recurrence,
         protected OrganizationalContextService $context,
@@ -24,13 +29,17 @@ class EventService
         return DB::transaction(function () use ($data, $user) {
             $data = $this->ensureRegionalOnCreate($data, $user);
             $data = $this->normalizeAdministrationOwner($data);
+            $data = $this->recurrence->alignOpenSeriesStart($data);
 
             $status = $this->resolveWritableStatus($data['status'] ?? null, $user);
             $payload = collect($data)->except([
                 'audience_ids', 'public_position_ids', 'approval_note',
                 'recurrence_monthly_nth', 'recurrence_monthly_weekday', 'recurrence_months_filter', 'recurrence_months_list',
-                'recurrence_interval_years',
+                'recurrence_interval_years', 'bulletin_audience',
             ])->all();
+            if (array_key_exists('bulletin_audience', $data)) {
+                $payload['meta'] = self::withBulletinAudience($payload['meta'] ?? null, $data['bulletin_audience']);
+            }
 
             $event = Event::query()->create(array_merge($payload, [
                 'created_by' => $user->id,
@@ -59,8 +68,11 @@ class EventService
             $payload = collect($data)->except([
                 'audience_ids', 'public_position_ids', 'approval_note',
                 'recurrence_monthly_nth', 'recurrence_monthly_weekday', 'recurrence_months_filter', 'recurrence_months_list',
-                'recurrence_interval_years',
+                'recurrence_interval_years', 'bulletin_audience',
             ])->all();
+            if (array_key_exists('bulletin_audience', $data)) {
+                $payload['meta'] = self::withBulletinAudience($payload['meta'] ?? $event->meta, $data['bulletin_audience']);
+            }
 
             if (array_key_exists('status', $payload)) {
                 $payload['status'] = $this->resolveWritableStatus($payload['status'], $user, $event->status);
@@ -70,6 +82,8 @@ class EventService
                 $merged = array_merge($event->only(['regional_id', 'administration_id', 'event_type_id']), $payload);
                 $payload = array_merge($payload, $this->normalizeAdministrationOwner($merged));
             }
+
+            $payload = $this->recurrence->alignOpenSeriesStart($payload, $event);
 
             $event->update($payload);
             if (array_key_exists('public_position_ids', $data)) {
@@ -82,6 +96,74 @@ class EventService
 
             return $event->fresh(['publicPositions']);
         });
+    }
+
+    /**
+     * Duplicar: a cópia precisa mudar o início, o local ou a sala, senão vira um evento repetido.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function assertDuplicateDiffers(Event $source, array $data): void
+    {
+        $sameStart = Carbon::parse((string) $data['starts_at'])->equalTo($source->starts_at);
+        $samePlace = (int) ($data['location_id'] ?? 0) === (int) $source->location_id
+            && (int) ($data['meeting_room_id'] ?? 0) === (int) $source->meeting_room_id;
+
+        if ($sameStart && $samePlace) {
+            throw ValidationException::withMessages([
+                'starts_at' => __('A cópia está no mesmo dia, horário e local do original. Mude o dia, o horário ou o local.'),
+            ]);
+        }
+    }
+
+    public function recordDuplicate(Event $copy, Event $source, User $user): void
+    {
+        activity()
+            ->performedOn($copy)
+            ->causedBy($user)
+            ->event('event_duplicated')
+            ->withProperties([
+                'source_event_id' => $source->id,
+                'source_starts_at' => $source->starts_at?->toIso8601String(),
+                'starts_at' => $copy->starts_at?->toIso8601String(),
+            ])
+            ->log('Evento criado a partir de uma cópia');
+    }
+
+    /** Texto de público do evento na lista de batismos; vazio volta ao texto do tipo. */
+    public static function bulletinAudience(?Event $event): ?string
+    {
+        $text = trim((string) ($event?->meta[self::BULLETIN_AUDIENCE_KEY] ?? ''));
+
+        return $text === '' ? null : $text;
+    }
+
+    /** Texto do editor (negrito, itálico, linhas, marcadores) só com as tags permitidas. */
+    public static function normalizeBulletinAudience(mixed $text): string
+    {
+        $text = (string) $text;
+        if (SimpleRichText::containsMarkup($text)) {
+            $text = SimpleRichText::sanitize($text);
+        }
+
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $meta
+     * @return array<string, mixed>|null
+     */
+    private static function withBulletinAudience(?array $meta, mixed $text): ?array
+    {
+        $meta ??= [];
+        $text = self::normalizeBulletinAudience($text);
+        if ($text === '') {
+            unset($meta[self::BULLETIN_AUDIENCE_KEY]);
+        } else {
+            $meta[self::BULLETIN_AUDIENCE_KEY] = $text;
+        }
+
+        return $meta === [] ? null : $meta;
     }
 
     public function cancel(Event $event, User $user, string $reason): void

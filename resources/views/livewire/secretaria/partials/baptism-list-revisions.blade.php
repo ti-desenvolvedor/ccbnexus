@@ -2,7 +2,7 @@
     $canDeleteRevisions = $revisions->isNotEmpty() && auth()->user()->can('delete', $revisions->first());
     $trashIcon = '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>';
 @endphp
-<section aria-labelledby="revisions-heading" class="rounded-xl border border-slate-200 dark:border-slate-800">
+<section aria-labelledby="revisions-heading" data-tour="baptism-revisions" class="rounded-xl border border-slate-200 dark:border-slate-800">
     <div class="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
         <h2 id="revisions-heading" class="text-sm font-semibold text-slate-900 dark:text-slate-100">Versões da lista</h2>
         <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Cada revisão guarda a emissão da regional. Abra uma para voltar à listagem.</p>
@@ -37,7 +37,7 @@
                         </p>
                         <p class="text-sm text-slate-600 dark:text-slate-300">{{ $statusLabel }}@if ($revision->generated_at) · {{ $revision->generated_at->timezone(\App\Services\BaptismListDocumentBlocks::DISPLAY_TIMEZONE)->format('d/m/Y H:i') }} @endif</p>
                     </div>
-                    <div class="flex flex-col gap-2 sm:flex-row">
+                    <div class="flex flex-col gap-2 sm:flex-row" data-tour="baptism-revision-actions">
                         <button type="button" wire:click="selectRevision({{ $revision->id }})" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-800 dark:border-slate-800 dark:text-slate-100">Abrir listagem</button>
                         @if ($canDeleteRevisions)
                             <button
@@ -56,7 +56,7 @@
 </section>
 
 @if ($canDeleteLists && $deletedRevisions->isNotEmpty())
-    <section aria-labelledby="deleted-revisions-heading" class="mt-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
+    <section aria-labelledby="deleted-revisions-heading" data-tour="baptism-deleted" class="mt-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
         <div class="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
             <h2 id="deleted-revisions-heading" class="text-sm font-semibold text-slate-900 dark:text-slate-100">Listas excluídas</h2>
             <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Só quem pode excluir listas vê esta área. Restaurar devolve a revisão às versões como estava.</p>

@@ -1,5 +1,8 @@
-<div class="space-y-4">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+<div class="space-y-4" data-tour="users-page">
+    @can('viewAny', \App\Models\User::class)
+        <x-nexus.screen-tour id="users-access" />
+    @endcan
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center" data-tour="users-search">
         <input type="search" wire:model.live.debounce.300ms="search" placeholder="Pesquisar por nome ou email…" class="min-h-11 w-full max-w-md rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-950" />
         <x-nexus.searchable-select
             wire:model.live="strength"
@@ -48,7 +51,7 @@
             </div>
         </form>
     @endif
-    <x-ui.card class="overflow-hidden">
+    <x-ui.card class="overflow-hidden" data-tour="users-list">
         <div class="-m-5">
             <div class="space-y-3 p-5 md:hidden">
                 @forelse ($rows as $row)
@@ -65,7 +68,11 @@
                             <x-user.avatar :user="$row" size="sm" shape="circle" />
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <h2 class="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{{ $row->name }}</h2>
+                                    @can('view', $row)
+                                        <a href="{{ route('users.show', $row) }}" wire:navigate class="truncate text-base font-semibold text-slate-900 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-100">{{ $row->name }}</a>
+                                    @else
+                                        <h2 class="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{{ $row->name }}</h2>
+                                    @endcan
                                     @if ($row->is_super_admin)
                                         <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">Super</span>
                                     @endif
@@ -121,7 +128,11 @@
                                 <td class="whitespace-nowrap px-4 py-3 align-middle font-semibold text-slate-900 dark:text-slate-100">
                                     <span class="inline-flex items-center gap-3">
                                         <x-user.avatar :user="$row" size="xs" shape="circle" />
-                                        {{ $row->name }}
+                                        @can('view', $row)
+                                            <a href="{{ route('users.show', $row) }}" wire:navigate class="underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">{{ $row->name }}</a>
+                                        @else
+                                            {{ $row->name }}
+                                        @endcan
                                         @if ($row->is_super_admin)
                                             <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">Super</span>
                                         @endif

@@ -15,6 +15,7 @@ class EventType extends Model
 
     protected $fillable = [
         'name',
+        'full_name',
         'slug',
         'is_active',
         'sort_order',
@@ -54,10 +55,20 @@ class EventType extends Model
         return $this->allowedScopes() === ['regional'];
     }
 
+    /** Sigla com o nome por extenso, para escolher o tipo pelo nome completo. */
+    public function getSelectLabelAttribute(): string
+    {
+        $full = trim((string) $this->full_name);
+
+        return $full === '' || mb_strtolower($full) === mb_strtolower($this->name)
+            ? (string) $this->name
+            : $this->name.' — '.$full;
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['name', 'slug', 'is_active', 'sort_order'])
+            ->logOnly(['name', 'full_name', 'slug', 'is_active', 'sort_order', 'meta'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }

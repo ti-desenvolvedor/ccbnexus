@@ -1,4 +1,5 @@
 <div
+    data-nexus-tours='@json(array_column($tutorials, 'id'))'
     x-data="{ open: @js($autoStart), center: false }"
     x-on:nexus-tour-welcome.window="center = false; open = true"
     x-on:nexus-tutorials-open.window="open = false; center = true"
@@ -69,7 +70,7 @@
                         Bem-vindo{{ $firstName !== '' ? ', '.$firstName : '' }}.
                     </h2>
                     <p class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                        Em um minuto mostramos onde fica cada coisa no painel. O tour mostra só as áreas que o seu acesso libera.
+                        Em dois minutos mostramos onde fica cada coisa no painel. O tour mostra só as áreas que o seu acesso libera.
                     </p>
 
                     <ul class="mt-4 space-y-3 text-sm">
@@ -107,7 +108,7 @@
                     <button type="button" x-ref="start" x-on:click="open = false; $nextTick(() => window.nexusStartTour?.())"
                         class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary-600 px-5 text-sm font-semibold text-white shadow-sm shadow-primary-600/30 hover:bg-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900">
                         Começar o tour
-                        <span class="text-xs font-medium text-white/75">1 min</span>
+                        <span class="text-xs font-medium text-white/75">2 min</span>
                     </button>
                 </div>
             </div>
@@ -120,7 +121,7 @@
              x-on:keydown.escape.window.prevent="center = false">
             <div class="absolute inset-0 bg-slate-950/65 backdrop-blur-[3px]" x-on:click="center = false"></div>
 
-            <div class="import-modal-panel relative max-h-[100dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-white text-slate-900 shadow-2xl shadow-slate-950/30 sm:max-h-[calc(100dvh-3rem)] sm:max-w-lg sm:rounded-2xl dark:bg-slate-900 dark:text-slate-100">
+            <div class="import-modal-panel relative max-h-[100dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-white text-slate-900 shadow-2xl shadow-slate-950/30 sm:max-h-[calc(100dvh-3rem)] sm:max-w-xl sm:rounded-2xl dark:bg-slate-900 dark:text-slate-100">
                 <div class="flex items-start justify-between gap-4 px-6 pb-2 pt-6">
                     <div>
                         <h2 id="tutorials-title" class="text-xl font-bold tracking-tight">Tutoriais e ajuda</h2>
@@ -154,11 +155,34 @@
                                 <button type="button" data-tutorial x-on:click="center = false; $nextTick(() => window.nexusStartTour?.(@js($tutorial['id'])))" class="{{ $cardClass }}">
                             @endif
                                 <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-200">
-                                    @if ($tutorial['id'] === \App\Support\NexusTutorials::EVENT_CREATE)
-                                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2" stroke-width="2" /><path stroke-width="2" stroke-linecap="round" d="M8 3v4M16 3v4M3.5 10h17M12 13v4M10 15h4" /></svg>
-                                    @else
-                                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" stroke-width="2" /><path stroke-width="2" stroke-linecap="round" d="M9 4v16M12 9h6M12 13h4" /></svg>
-                                    @endif
+                                    @switch ($tutorial['id'])
+                                        @case (\App\Support\NexusTutorials::EVENT_CREATE)
+                                        @case (\App\Support\NexusTutorials::AGENDA)
+                                        @case (\App\Support\NexusTutorials::EVENT_BULK_EDIT)
+                                        @case (\App\Support\NexusTutorials::EVENT_BULK_DELETE)
+                                        @case (\App\Support\NexusTutorials::EVENT_IMPORT)
+                                        @case (\App\Support\NexusTutorials::APPROVALS)
+                                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2" stroke-width="2" /><path stroke-width="2" stroke-linecap="round" d="M8 3v4M16 3v4M3.5 10h17M12 13v4M10 15h4" /></svg>
+                                            @break
+                                        @case (\App\Support\NexusTutorials::BAPTISM_LIST)
+                                        @case (\App\Support\NexusTutorials::AGENDA_REPORT)
+                                        @case (\App\Support\NexusTutorials::MARKINGS)
+                                        @case (\App\Support\NexusTutorials::SECRETARIA_BULLETIN)
+                                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linejoin="round" d="M7 3h8l4 4v14H7z" /><path stroke-width="2" stroke-linecap="round" d="M15 3v4h4M10 12h6M10 16h4" /></svg>
+                                            @break
+                                        @case (\App\Support\NexusTutorials::RESERVATIONS)
+                                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linecap="round" d="M8 7V3M16 7V3M5 11h14M7 7h10a2 2 0 012 2v9a2 2 0 01-2 2H7a2 2 0 01-2-2V9a2 2 0 012-2z" /></svg>
+                                            @break
+                                        @case (\App\Support\NexusTutorials::ACCESS_REQUESTS)
+                                        @case (\App\Support\NexusTutorials::USERS)
+                                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linecap="round" d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" /></svg>
+                                            @break
+                                        @case (\App\Support\NexusTutorials::WHATSAPP_GROUPS)
+                                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12a8 8 0 01-11.5 7.2L4 20l1-4.2A8 8 0 1121 12z" /></svg>
+                                            @break
+                                        @default
+                                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" stroke-width="2" /><path stroke-width="2" stroke-linecap="round" d="M9 4v16M12 9h6M12 13h4" /></svg>
+                                    @endswitch
                                 </span>
                                 <span class="min-w-0 flex-1">
                                     <span class="flex flex-wrap items-center gap-x-2 gap-y-1">

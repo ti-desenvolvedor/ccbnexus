@@ -19,6 +19,7 @@ use App\Services\Agenda\CalendarSync;
 use App\Services\Agenda\RecurrenceHorizon;
 use App\Services\Agenda\RegionalHolidayPlace;
 use App\Services\OrganizationalContextService;
+use App\Support\AgendaListReturn;
 use Carbon\Carbon;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\On;
@@ -34,8 +35,8 @@ class EventList extends Component
 
     protected $paginationTheme = 'tailwind';
 
-    #[Url(except: 'month')]
-    public string $view = 'month';
+    #[Url(except: 'list')]
+    public string $view = 'list';
 
     #[Url(as: 'list', except: 'occurrences')]
     public string $listMode = 'occurrences';
@@ -68,6 +69,16 @@ class EventList extends Component
     public bool $hidePast = false;
 
     /** Página da vista Agenda (dias com eventos). */
+    /** Vista Lista: início do período livre (Y-m-d). Vazio = ano inteiro do cursor. */
+    #[Url(as: 'de', except: '')]
+    public string $dateFrom = '';
+
+    /** Vista Lista: fim do período livre (Y-m-d, inclusivo). */
+    #[Url(as: 'ate', except: '')]
+    public string $dateUntil = '';
+
+    public string $periodError = '';
+
     #[Url(as: 'apage', except: 1)]
     public int $agendaPage = 1;
 
@@ -114,6 +125,24 @@ class EventList extends Component
         $this->agendaPage = 1;
     }
 
+    public function updatingDateFrom(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingDateUntil(): void
+    {
+        $this->resetPage();
+    }
+
+    public function clearPeriod(): void
+    {
+        $this->dateFrom = '';
+        $this->dateUntil = '';
+        $this->periodError = '';
+        $this->resetPage();
+    }
+
     #[On('nexus-context-updated')]
     public function refreshForContext(): void
     {
@@ -147,6 +176,11 @@ class EventList extends Component
         }
 
         $this->view = $view;
+        if ($view !== 'list') {
+            $this->dateFrom = '';
+            $this->dateUntil = '';
+        }
+        $this->resetPage();
         if ($view === 'year' || $view === 'month') {
             $this->listMode = 'occurrences';
             if (! in_array($this->yearChart, ['calendario', 'board', 'gantt', 'cronograma', 'planejamento'], true)) {
@@ -269,11 +303,22 @@ class EventList extends Component
             'week' => $this->calSpan === 15
                 ? $cursor->copy()->startOfDay()->subDays(15)->toDateString()
                 : $cursor->copy()->startOfWeek()->subWeek()->toDateString(),
-            'year' => $cursor->copy()->startOfYear()->subYear()->toDateString(),
+            'year', 'list' => $cursor->copy()->startOfYear()->subYear()->toDateString(),
             default => $cursor->copy()->startOfMonth()->subMonth()->toDateString(),
         };
+        $this->afterPeriodMove();
+    }
+
+    protected function afterPeriodMove(): void
+    {
         $this->agendaPage = 1;
         $this->periodInvalid = false;
+        if ($this->view === 'list') {
+            $this->dateFrom = '';
+            $this->dateUntil = '';
+            $this->periodError = '';
+            $this->resetPage();
+        }
     }
 
     public function nextPeriod(): void
@@ -283,18 +328,16 @@ class EventList extends Component
             'week' => $this->calSpan === 15
                 ? $cursor->copy()->startOfDay()->addDays(15)->toDateString()
                 : $cursor->copy()->startOfWeek()->addWeek()->toDateString(),
-            'year' => $cursor->copy()->startOfYear()->addYear()->toDateString(),
+            'year', 'list' => $cursor->copy()->startOfYear()->addYear()->toDateString(),
             default => $cursor->copy()->startOfMonth()->addMonth()->toDateString(),
         };
-        $this->agendaPage = 1;
-        $this->periodInvalid = false;
+        $this->afterPeriodMove();
     }
 
     public function goToday(): void
     {
         $this->cursor = now()->toDateString();
-        $this->agendaPage = 1;
-        $this->periodInvalid = false;
+        $this->afterPeriodMove();
     }
 
     public function openMonth(string $cursor): void
@@ -366,6 +409,7 @@ class EventList extends Component
         AgendaYearLayout $yearLayout,
     ) {
         $this->authorize('viewAny', Event::class);
+        $this->rememberListUrl();
         $this->sanitize();
         $this->normalizeCursor();
 
@@ -400,16 +444,8 @@ class EventList extends Component
             ];
         }
 
-        $cursor = $this->resolvedCursor()->toDateString();
-        $pdfUrl = $regional && $this->view !== 'year'
-            ? route('agenda.events.pdf', array_filter([
-                'cursor' => $cursor,
-                'layout' => $this->view === 'agenda' ? 'agenda' : 'month',
-                'search' => $this->search,
-                'event_type_id' => $this->typeId(),
-                'channel' => $this->channelFilter,
-                'status' => $this->statusFilter,
-            ], fn ($value) => $value !== null && $value !== ''))
+        $reportUrl = $user->isSuperAdmin() || $user->can('visualizar_relatorios')
+            ? route('secretaria.agenda-report', ['ano' => $this->resolvedCursor()->year])
             : null;
 
         $showHolidays = $this->view !== 'list' && $this->view !== 'year' && $this->listMode !== 'series';
@@ -420,6 +456,9 @@ class EventList extends Component
         $periodLabel = match ($this->view) {
             'week' => $weekLayout->label($result),
             'year' => $yearLayout->yearLabel($result),
+            'list' => $result->window === AgendaReadCriteria::WINDOW_RANGE
+                ? $result->rangeStart->format('d/m/Y').' a '.$result->rangeEnd->copy()->subDay()->format('d/m/Y')
+                : $yearLayout->yearLabel($result),
             default => $monthLayout->monthLabel($result),
         };
 
@@ -467,9 +506,11 @@ class EventList extends Component
             'weekBlocks' => $this->view === 'week' ? $weekLayout->blocks($result) : [],
             'canUpdate' => $canUpdate,
             'pendingEvents' => $pendingEvents,
-            'pdfUrl' => $pdfUrl,
-            'pdfYear' => $this->resolvedCursor()->year,
+            'reportUrl' => $reportUrl,
+            'reportYear' => $this->resolvedCursor()->year,
             'canCreate' => $user->can('create', Event::class),
+            'canBulkDelete' => $user->can('deleteAny', Event::class),
+            'canBulkEdit' => $user->can('updateAny', Event::class),
             'holidaysByDate' => $holidaysByDate,
             'periodHasHoliday' => $holidaysByDate !== [],
             'holidaySync' => HolidaySyncLog::query()->where('status', 'success')->latest('ran_at')->first(),
@@ -512,6 +553,25 @@ class EventList extends Component
             );
         }
 
+        if ($this->view === 'list') {
+            $period = $this->listPeriod();
+
+            return new AgendaReadCriteria(
+                mode: AgendaReadCriteria::MODE_OCCURRENCES,
+                window: $period ? AgendaReadCriteria::WINDOW_RANGE : AgendaReadCriteria::WINDOW_YEAR,
+                cursor: $this->resolvedCursor()->toDateString(),
+                search: $this->search,
+                eventTypeId: $typeId,
+                channel: $this->channelFilter,
+                status: $status,
+                page: $this->getPage(),
+                perPage: $this->paginatePerPage(),
+                hidePast: $this->hidePast,
+                from: $period[0] ?? null,
+                until: $period[1] ?? null,
+            );
+        }
+
         $window = match ($this->view) {
             'week' => $this->calSpan === 15
                 ? AgendaReadCriteria::WINDOW_DAYS15
@@ -530,6 +590,60 @@ class EventList extends Component
             status: $status,
             hidePast: $this->hidePast,
         );
+    }
+
+    /**
+     * Período livre da Lista. Só "De": até o fim desse ano; só "Até": desde o início desse ano.
+     * Inválido ou acima de um ano: avisa e cai no ano inteiro do cursor.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    protected function listPeriod(): ?array
+    {
+        $this->periodError = '';
+        if ($this->dateFrom === '' && $this->dateUntil === '') {
+            return null;
+        }
+
+        $from = $this->parseDay($this->dateFrom);
+        $until = $this->parseDay($this->dateUntil);
+        if (($this->dateFrom !== '' && ! $from) || ($this->dateUntil !== '' && ! $until)) {
+            $this->periodError = 'Data inválida no período. Mostrando o ano inteiro.';
+
+            return null;
+        }
+
+        $from ??= $until->copy()->startOfYear();
+        $until ??= $from->copy()->endOfYear()->startOfDay();
+
+        if ($until->lessThan($from)) {
+            $this->periodError = 'A data "Até" é anterior a "De". Mostrando o ano inteiro.';
+
+            return null;
+        }
+
+        if ($from->diffInDays($until) >= AgendaReadQuery::MAX_YEAR_RANGE_DAYS) {
+            $this->periodError = 'O período pode ter no máximo 1 ano. Mostrando o ano inteiro.';
+
+            return null;
+        }
+
+        return [$from->toDateString(), $until->toDateString()];
+    }
+
+    protected function parseDay(string $value): ?Carbon
+    {
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return null;
+        }
+
+        try {
+            $day = Carbon::createFromFormat('!Y-m-d', $value, config('app.timezone'));
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $day && $day->toDateString() === $value ? $day : null;
     }
 
     protected function typeId(): ?int
@@ -615,10 +729,32 @@ class EventList extends Component
         ];
     }
 
+    protected function rememberListUrl(): void
+    {
+        $page = $this->getPage();
+
+        AgendaListReturn::remember([
+            'view' => $this->view !== 'list' ? $this->view : null,
+            'list' => $this->listMode !== 'occurrences' ? $this->listMode : null,
+            'ychart' => $this->yearChart !== 'calendario' ? $this->yearChart : null,
+            'span' => $this->calSpan !== 7 ? $this->calSpan : null,
+            'cursor' => $this->cursor,
+            'search' => $this->search,
+            'typeFilter' => $this->typeFilter,
+            'channelFilter' => $this->channelFilter,
+            'statusFilter' => $this->statusFilter,
+            'ocultar_passados' => $this->hidePast ? 1 : null,
+            'de' => $this->dateFrom,
+            'ate' => $this->dateUntil,
+            'apage' => $this->agendaPage > 1 ? $this->agendaPage : null,
+            'page' => $page > 1 ? $page : null,
+        ]);
+    }
+
     protected function sanitize(): void
     {
         if (! in_array($this->view, ['week', 'list', 'month', 'agenda', 'year'], true)) {
-            $this->view = 'month';
+            $this->view = 'list';
         }
 
         if (! in_array($this->listMode, ['occurrences', 'series'], true)) {

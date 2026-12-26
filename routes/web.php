@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\AgendaMonthPdfController;
+use App\Http\Controllers\AgendaReportFileController;
+use App\Http\Controllers\AgendaReportSharedController;
 use App\Http\Controllers\Auth\LoginCaptchaController;
 use App\Http\Controllers\BaptismListDocxController;
 use App\Http\Controllers\BaptismListPdfController;
@@ -25,6 +27,8 @@ use App\Models\Regional;
 use App\Models\RoomReservation;
 use App\Models\SystemMessage;
 use App\Models\User;
+use App\Models\WhatsAppNotice;
+use App\Services\Agenda\AgendaReportScreen;
 use App\Services\BaptismListSheetPreview;
 use Illuminate\Support\Facades\Route;
 
@@ -63,6 +67,10 @@ Route::view('profile', 'profile')
     ->middleware(['auth'])
     ->name('profile');
 
+Route::view('ui/animacoes', 'pages.ui.motion')
+    ->middleware(['auth', 'verified'])
+    ->name('ui.motion');
+
 Route::middleware(['auth'])->prefix('profile/two-factor')->name('profile.two-factor.')->group(function () {
     Route::post('begin', [TwoFactorEnrollmentController::class, 'begin'])->name('begin');
     Route::post('confirm', [TwoFactorEnrollmentController::class, 'confirm'])->name('confirm');
@@ -79,6 +87,9 @@ Route::get('/accesso/solicitar/captcha', LoginCaptchaController::class)
 Route::redirect('/acesso/solicitar', '/accesso/solicitar');
 Route::view('/termos', 'pages.public.terms')->name('terms');
 
+Route::get('lista/aprovada/{token}', [BaptismListSharedController::class, 'show'])
+    ->middleware('throttle:60,1')
+    ->name('baptism-list.shared.approved');
 Route::middleware('throttle:60,1')->prefix('lista/revisao/{token}')->group(function () {
     Route::get('/', [BaptismListSharedController::class, 'show'])->name('baptism-list.shared');
     Route::get('/fonte/{file}', [BaptismListSharedController::class, 'font'])
@@ -100,13 +111,28 @@ Route::middleware('throttle:60,1')->prefix('lista/revisao/{token}')->group(funct
     });
 });
 
+Route::middleware('throttle:60,1')->prefix('agenda/revisao/{token}')->group(function () {
+    Route::get('/', [AgendaReportSharedController::class, 'show'])->name('agenda-report.shared');
+    Route::get('/fonte/{file}', [AgendaReportSharedController::class, 'font'])
+        ->whereIn('file', AgendaReportScreen::FONT_FILES)
+        ->name('agenda-report.shared.font');
+});
+
 Route::middleware(['auth', 'verified', 'nexus.context'])->prefix('agenda')->group(function () {
     Route::view('/events', 'pages.agenda.events-index')->name('agenda.events.index');
     Route::view('/events/create', 'pages.agenda.events-editor', ['event' => null])->name('agenda.events.create');
     Route::get('/events/pdf', AgendaMonthPdfController::class)->name('agenda.events.pdf');
+    Route::view('/events/excluir-em-lote', 'pages.agenda.events-bulk-delete')
+        ->middleware('can:deleteAny,'.Event::class)
+        ->name('agenda.events.bulk-delete');
+    Route::view('/events/editar-em-lote', 'pages.agenda.events-bulk-edit')
+        ->middleware('can:updateAny,'.Event::class)
+        ->name('agenda.events.bulk-edit');
     Route::get('/events/{event}/edit', fn (Event $event) => view('pages.agenda.events-editor', compact('event')))->name('agenda.events.edit');
     Route::get('/events/{event}/confirmacao', fn (Event $event) => view('pages.agenda.event-rsvp', compact('event')))->name('agenda.events.rsvp');
-    Route::view('/whatsapp', 'pages.agenda.whatsapp-notifications-index')->name('agenda.whatsapp.index');
+    Route::view('/whatsapp', 'pages.agenda.whatsapp-notifications-index')
+        ->middleware('can:viewAny,'.WhatsAppNotice::class)
+        ->name('agenda.whatsapp.index');
     Route::view('/whatsapp/templates', 'pages.agenda.whatsapp-templates-index')->name('agenda.whatsapp-templates.index');
     Route::view('/modelos-de-evento', 'pages.agenda.event-type-templates')->name('agenda.event-type-templates');
 
@@ -163,6 +189,15 @@ Route::middleware(['auth', 'verified', 'can:visualizar_relatorios'])->group(func
     Route::get('/secretaria/marcacoes/export/{format}', MarkingsReportExportController::class)
         ->whereIn('format', ['pdf', 'xlsx'])
         ->name('secretaria.markings.export');
+    Route::view('/secretaria/relatorio-agenda', 'pages.secretaria.agenda-report')->name('secretaria.agenda-report');
+    Route::get('/secretaria/relatorio-agenda/{report}/pdf', [AgendaReportFileController::class, 'pdf'])
+        ->middleware('throttle:20,1')
+        ->name('secretaria.agenda-report.pdf');
+    Route::get('/secretaria/relatorio-agenda/{report}/previa', [AgendaReportFileController::class, 'preview'])
+        ->name('secretaria.agenda-report.preview');
+    Route::get('/secretaria/relatorio-agenda/fonte/{file}', [AgendaReportFileController::class, 'font'])
+        ->whereIn('file', AgendaReportScreen::FONT_FILES)
+        ->name('secretaria.agenda-report.font');
     Route::get('/secretaria/lista-batismos/{report}/pdf', BaptismListPdfController::class)
         ->name('secretaria.baptism-list.pdf');
     Route::get('/secretaria/lista-batismos/{report}/docx', BaptismListDocxController::class)
@@ -210,6 +245,11 @@ Route::middleware(['auth', 'verified'])->prefix('users')->name('users.')->group(
     Route::view('/roles', 'pages.users.roles-directory')
         ->middleware('can:viewUserRoleDirectory')
         ->name('roles');
+
+    Route::get('/{user}', fn (User $user) => view('pages.users.users-show', compact('user')))
+        ->middleware('can:view,user')
+        ->whereNumber('user')
+        ->name('show');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {

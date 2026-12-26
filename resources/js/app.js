@@ -1,6 +1,7 @@
 import './bootstrap';
 import sort from '@alpinejs/sort';
 import { registerProfilePhotoCrop } from './profile-photo-crop';
+import { registerNexusMotion } from './nexus-motion';
 import './welcome-tour';
 
 function createNexusStore() {
@@ -807,6 +808,7 @@ function registerNexusAlpine(Alpine) {
     Alpine.data('nexusPasswordMeter', nexusPasswordMeter);
 
     registerProfilePhotoCrop(Alpine);
+    registerNexusMotion(Alpine);
 }
 
 // Livewire v3 fornece Alpine; registar no alpine:init (e fallback se já existir).

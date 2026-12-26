@@ -2,6 +2,11 @@
     <x-slot name="header">
         <div>
             <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{{ $user ? 'Editar usuário' : 'Novo usuário' }}</h1>
+            @if ($user)
+                <p class="mt-1 text-sm">
+                    <a href="{{ route('users.show', $user) }}" wire:navigate class="font-semibold text-primary-700 underline-offset-2 hover:underline dark:text-primary-300">Ver acesso desta conta</a>
+                </p>
+            @endif
         </div>
     </x-slot>
     @if ($user)

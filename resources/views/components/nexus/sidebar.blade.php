@@ -294,7 +294,7 @@
                     {{ __('Templates WhatsApp') }}
                 </x-nexus.sidebar-link>
                 <x-nexus.sidebar-link :href="route('agenda.event-type-templates')" prefix="/agenda/modelos-de-evento">
-                    {{ __('Modelos dos tipos') }}
+                    {{ __('Tipos de evento e siglas') }}
                 </x-nexus.sidebar-link>
             @endcan
         </x-nexus.sidebar-section>
@@ -316,6 +316,9 @@
                     </x-nexus.sidebar-link>
                     <x-nexus.sidebar-link :href="route('secretaria.markings')" prefix="/secretaria/marcacoes">
                         {{ __('Relatório de Marcações') }}
+                    </x-nexus.sidebar-link>
+                    <x-nexus.sidebar-link :href="route('secretaria.agenda-report')" prefix="/secretaria/relatorio-agenda">
+                        {{ __('Relatório da agenda') }}
                     </x-nexus.sidebar-link>
                     <x-nexus.sidebar-link :href="route('secretaria.quem-atende')" prefix="/secretaria/quem-atende">
                         {{ __('Quem atende') }}

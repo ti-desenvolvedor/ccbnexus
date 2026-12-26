@@ -38,20 +38,7 @@ class BaptismListApprovalRequester
      */
     public function eligibleRecipients(BaptismListReport $report, User $sender): array
     {
-        $regionalId = (int) $report->regional_id;
-
-        $candidates = User::query()
-            ->whereKeyNot($sender->id)
-            ->whereNotNull('email')
-            ->where('email', '!=', '')
-            ->where(function (Builder $q) use ($regionalId) {
-                $q->where('regional_id', $regionalId)
-                    ->orWhereHas('administration', fn (Builder $a) => $a->where('regional_id', $regionalId))
-                    ->orWhereHas('prayerHouse.administration', fn (Builder $a) => $a->where('regional_id', $regionalId));
-            })
-            ->with(['roles.permissions', 'permissions', 'administration', 'prayerHouse.administration'])
-            ->orderBy('name')
-            ->get();
+        $candidates = $this->regionalCandidates((int) $report->regional_id, $sender->id);
 
         $approvers = collect();
         $verifiers = collect();
@@ -65,6 +52,27 @@ class BaptismListApprovalRequester
         }
 
         return ['approvers' => $approvers->values(), 'verifiers' => $verifiers->values()];
+    }
+
+    /**
+     * Pessoas com e-mail lotadas na regional (direto, por administração ou por casa de oração).
+     *
+     * @return Collection<int, User>
+     */
+    public function regionalCandidates(int $regionalId, ?int $exceptUserId = null): Collection
+    {
+        return User::query()
+            ->when($exceptUserId, fn (Builder $q) => $q->whereKeyNot($exceptUserId))
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->where(function (Builder $q) use ($regionalId) {
+                $q->where('regional_id', $regionalId)
+                    ->orWhereHas('administration', fn (Builder $a) => $a->where('regional_id', $regionalId))
+                    ->orWhereHas('prayerHouse.administration', fn (Builder $a) => $a->where('regional_id', $regionalId));
+            })
+            ->with(['roles.permissions', 'permissions', 'administration', 'prayerHouse.administration'])
+            ->orderBy('name')
+            ->get();
     }
 
     /**

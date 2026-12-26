@@ -14,6 +14,7 @@ Filas, cache, scheduler e deploy previsíveis. Entra quando a fatia toca Redis, 
 
 - Credenciais só em env: `DEPLOY_FTP_*` / SSH em `config/deploy.php`. Nunca versionar senha.
 - Fluxo: `php artisan ftp:prepare` (ou delta) e `php artisan ftp:push`. SSH remoto via `php artisan ssh:run` / `ftp:push --remote`.
+- Seed no deploy: `nexus:seed-catalog` só roda permissões todas as vezes. Agenda, avisos, servos, marcações e tipos rodam uma vez (tabela `seeder_runs`); repetir duplica séries e sobrescreve edições. Rodar de novo só de propósito: `--again=NomeDoSeeder`. Nunca `db:seed` sem `--class` em produção.
 - Não enviar `.env` real.
 - UI com classe Tailwind nova: `npm run build` antes do pacote, porque produção usa `public/build`.
 

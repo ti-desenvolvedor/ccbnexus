@@ -1,14 +1,15 @@
-<div class="space-y-6" @if ($batch && $batch->isProcessing()) wire:poll.1500ms="tick" @endif>
+<div class="space-y-6" data-tour="import-page" @if ($batch && $batch->isProcessing()) wire:poll.1500ms="tick" @endif>
     <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div class="min-w-0">
             <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">Importar eventos</h1>
             <p class="mt-1 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
                 Envie a planilha, acompanhe a leitura, revise cada linha e decida os conflitos. Nada entra na agenda antes da sua confirmação.
             </p>
+            <x-nexus.screen-tour id="event-import" />
         </div>
         <div class="flex flex-wrap gap-2">
             @can('viewAny', \App\Models\ImportBatch::class)
-                <a href="{{ route('agenda.imports.index') }}" wire:navigate class="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">Histórico</a>
+                <a href="{{ route('agenda.imports.index') }}" wire:navigate data-tour="import-history" class="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">Histórico</a>
             @endcan
             @if ($batch && $batch->isFinished())
                 @can('create', \App\Models\ImportBatch::class)
@@ -33,6 +34,7 @@
                     x-on:livewire-upload-error="uploading = false"
                     x-on:livewire-upload-progress="progress = $event.detail.progress">
                     <div
+                        data-tour="import-drop"
                         x-on:dragover.prevent="dragging = true"
                         x-on:dragleave.prevent="dragging = false"
                         x-on:drop="dragging = false"
@@ -79,11 +81,11 @@
                     @error('upload') <x-nexus.inline-message>{{ $message }}</x-nexus.inline-message> @enderror
 
                     <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <a href="{{ route('agenda.imports.template') }}" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-primary-700 hover:bg-primary-50 dark:text-primary-300 dark:hover:bg-primary-900/30">
+                        <a href="{{ route('agenda.imports.template') }}" data-tour="import-template" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-primary-700 hover:bg-primary-50 dark:text-primary-300 dark:hover:bg-primary-900/30">
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" /></svg>
                             Baixar modelo da regional
                         </a>
-                        <button type="submit" @disabled(! $upload) wire:loading.attr="disabled" wire:target="startImport,upload"
+                        <button type="submit" data-tour="import-start" @disabled(! $upload) wire:loading.attr="disabled" wire:target="startImport,upload"
                             class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50">
                             <svg wire:loading wire:target="startImport" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".25" stroke-width="3" /><path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg>
                             Ler planilha
@@ -178,7 +180,7 @@
                             ? ['all' => ['Todas', $counts['all']], 'valid' => ['Prontas', $counts['valid']], 'conflict' => ['Conflitos', $counts['conflict']], 'pending' => ['Sem decisão', $counts['pending']], 'invalid' => ['Com erro', $counts['invalid']]]
                             : ['applied' => ['Gravados', $counts['created'] + $counts['updated']], 'created' => ['Criados', $counts['created']], 'updated' => ['Substituídos', $counts['updated']], 'skipped' => ['Ignorados', $counts['skipped']], 'failed' => ['Falhas', $counts['failed']], 'all' => ['Todas', $counts['all']]];
                     @endphp
-                    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+                    <section data-tour="import-review" class="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
                         <div class="flex flex-col gap-3 border-b border-slate-200 p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between dark:border-slate-800">
                             <div class="nexus-scroll -mx-1 flex gap-1 overflow-x-auto px-1" role="tablist" aria-label="Filtrar linhas">
                                 @foreach ($tabs as $key => [$label, $total])
@@ -236,7 +238,7 @@
                                 <button type="button" wire:click="$set('cancelling', true)" class="inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">Cancelar importação</button>
                             @endif
                             @if ($canReview)
-                                <button type="button" wire:click="openConfirm" @disabled($counts['pending'] > 0 || ($summary['create'] + $summary['replace']) === 0)
+                                <button type="button" data-tour="import-confirm" wire:click="openConfirm" @disabled($counts['pending'] > 0 || ($summary['create'] + $summary['replace']) === 0)
                                     class="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary-600 px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50">
                                     Revisar e confirmar
                                 </button>

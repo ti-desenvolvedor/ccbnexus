@@ -16,6 +16,7 @@ class WhatsAppNotice extends Model
     protected $table = 'whatsapp_notices';
 
     public const STATUS_DRAFT = 'draft';
+
     public const STATUS_SENT_MANUAL = 'sent_manual';
 
     protected $fillable = [
@@ -27,6 +28,7 @@ class WhatsAppNotice extends Model
         'status',
         'sent_at',
         'sent_by',
+        'target_group_names',
     ];
 
     protected $casts = [
@@ -34,7 +36,26 @@ class WhatsAppNotice extends Model
         'template_id' => 'integer',
         'regional_id' => 'integer',
         'sent_at' => 'datetime',
+        'target_group_names' => 'array',
     ];
+
+    public function isDraft(): bool
+    {
+        return $this->status === self::STATUS_DRAFT;
+    }
+
+    public function isSentManual(): bool
+    {
+        return $this->status === self::STATUS_SENT_MANUAL;
+    }
+
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            self::STATUS_SENT_MANUAL => 'Enviado',
+            default => 'Rascunho',
+        };
+    }
 
     public function event(): BelongsTo
     {
@@ -59,9 +80,8 @@ class WhatsAppNotice extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['event_id', 'template_id', 'regional_id', 'status', 'sent_at', 'sent_by'])
+            ->logOnly(['event_id', 'template_id', 'regional_id', 'status', 'sent_at', 'sent_by', 'target_group_names'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }
 }
-

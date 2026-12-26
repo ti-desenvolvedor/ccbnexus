@@ -6,10 +6,12 @@ use App\Models\Event;
 use App\Models\EventType;
 use App\Services\Agenda\EventOccurrenceService;
 use App\Services\Agenda\EventQuickEditor;
+use App\Services\Agenda\EventSchedulePeriod;
 use App\Services\OrganizationalContextService;
 use App\Services\OrganizationalLocationService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -28,6 +30,12 @@ class EventQuickDrawer extends Component
     public string $starts_at = '';
 
     public string $ends_at = '';
+
+    #[Locked]
+    public string $schedule_starts_at = '';
+
+    #[Locked]
+    public string $schedule_ends_at = '';
 
     public ?int $event_type_id = null;
 
@@ -59,6 +67,7 @@ class EventQuickDrawer extends Component
         $this->mode = 'create';
         $this->eventId = null;
         $this->fill($defaults);
+        $this->rememberSchedulePeriod();
         $this->resetErrorBag();
         $this->open = true;
     }
@@ -71,6 +80,7 @@ class EventQuickDrawer extends Component
 
         $this->eventId = $event->id;
         $this->fill($editor->defaultsFromEvent($event));
+        $this->rememberSchedulePeriod();
         $this->reason = '';
         $this->resetErrorBag();
 
@@ -102,8 +112,15 @@ class EventQuickDrawer extends Component
         $this->runOccurrenceAction(fn () => $occurrences->restore($event, auth()->user(), $this->reason), __('Data voltou a seguir a série.'));
     }
 
+    public function updatedStartsAt(): void
+    {
+        $this->syncEndWithStartPeriod(commit: false);
+    }
+
     public function save(EventQuickEditor $editor, EventOccurrenceService $occurrences): void
     {
+        $this->syncEndWithStartPeriod();
+
         if ($this->mode === 'occurrence') {
             $event = $this->occurrenceOrFail();
             $this->runOccurrenceAction(fn () => $occurrences->reschedule($event, auth()->user(), [
@@ -194,6 +211,29 @@ class EventQuickDrawer extends Component
         $this->dispatch('agenda-events-changed');
     }
 
+    protected function syncEndWithStartPeriod(bool $commit = true): void
+    {
+        $synced = app(EventSchedulePeriod::class)->reconcile(
+            $this->schedule_starts_at,
+            $this->schedule_ends_at,
+            $this->starts_at,
+            $this->ends_at,
+        );
+
+        $this->starts_at = $synced['starts_at'];
+        $this->ends_at = $synced['ends_at'];
+
+        if ($commit) {
+            $this->rememberSchedulePeriod();
+        }
+    }
+
+    protected function rememberSchedulePeriod(): void
+    {
+        $this->schedule_starts_at = $this->starts_at;
+        $this->schedule_ends_at = $this->ends_at;
+    }
+
     public function fullEditorUrl(): string
     {
         if ($this->mode === 'occurrence' && $this->seriesId) {
@@ -213,6 +253,7 @@ class EventQuickDrawer extends Component
     public function render(OrganizationalContextService $context, OrganizationalLocationService $locations)
     {
         $user = auth()->user();
+        $this->syncEndWithStartPeriod();
         $regionalId = $this->regional_id ?? $context->activeRegionalId() ?? $user?->organizationalRegionalId();
 
         $types = EventType::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();

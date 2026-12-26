@@ -51,7 +51,7 @@
         </div>
     @endif
     @canany(['respond', 'update'], $e)
-        <div class="-mx-2 mt-2 flex flex-wrap gap-1 border-t border-slate-100 px-0 pt-1 dark:border-slate-800">
+        <div class="-mx-2 mt-2 flex flex-wrap gap-1 border-t border-slate-100 px-0 pt-1 dark:border-slate-800" data-tour="agenda-row-actions">
             @include('livewire.agenda.partials.event-row-actions', ['e' => $e])
         </div>
     @endcanany

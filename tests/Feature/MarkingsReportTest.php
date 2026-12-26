@@ -94,6 +94,32 @@ class MarkingsReportTest extends TestCase
             ->assertDontSee('Reunião da mocidade');
     }
 
+    public function test_cancelled_dates_and_dates_of_a_cancelled_series_are_not_listed(): void
+    {
+        [$user] = $this->seedReport();
+        $regional = Regional::query()->where('slug', 'regional-teste')->firstOrFail();
+
+        $this->event($regional, $user, 'batismo', 'Batismo cancelado', '2026-10-25 19:00:00')
+            ->update(['status' => 'cancelled']);
+        $series = $this->event($regional, $user, 'batismo', 'Batismo da série cancelada', '2026-10-26 19:00:00');
+        $child = $this->event($regional, $user, 'batismo', 'Data filha da série cancelada', '2026-11-02 19:00:00');
+        $child->update(['parent_event_id' => $series->id, 'is_occurrence' => true]);
+        $series->update(['status' => 'cancelled']);
+
+        $this->actingAs($user);
+
+        Livewire::test(MarkingsReportPage::class)
+            ->assertSee('Batismo de hoje')
+            ->assertDontSee('Batismo cancelado')
+            ->assertDontSee('Batismo da série cancelada')
+            ->assertDontSee('Data filha da série cancelada');
+
+        $baptismList = app(BaptismListReportBuilder::class)
+            ->generateOrSync($regional->id, Carbon::parse('2026-10-19'), $user);
+        $titles = $baptismList->items->map(fn ($item) => (string) json_encode($item->payload))->implode(' ');
+        $this->assertStringNotContainsString('série cancelada', $titles);
+    }
+
     /**
      * @return array{0: User}
      */

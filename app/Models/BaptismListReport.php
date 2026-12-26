@@ -70,6 +70,11 @@ class BaptismListReport extends Model
         return $this->hasMany(BaptismListReportCheck::class)->orderBy('checked_at');
     }
 
+    public function annotations(): HasMany
+    {
+        return $this->hasMany(BaptismListReportAnnotation::class)->orderBy('id');
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()

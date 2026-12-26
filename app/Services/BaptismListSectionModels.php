@@ -4,7 +4,11 @@ namespace App\Services;
 
 use App\Models\BaptismListReport;
 use App\Models\BaptismListReportItem;
+use App\Models\Regional;
 use App\Models\User;
+use App\Support\SimpleRichText;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -23,7 +27,7 @@ class BaptismListSectionModels
 
     public const MODELS = [self::TABLE, self::TABLE_DESCRIPTION];
 
-    public const DESCRIPTION_MAX = 1000;
+    public const DESCRIPTION_MAX = 3000;
 
     public function setModel(BaptismListReport $report, string $sectionKey, string $model, User $user): void
     {
@@ -40,13 +44,105 @@ class BaptismListSectionModels
 
     public function setDescription(BaptismListReport $report, string $sectionKey, string $text, User $user): void
     {
-        $text = trim((string) preg_replace("/[ \t]+/", ' ', str_replace("\r\n", "\n", $text)));
+        $text = SimpleRichText::containsMarkup($text)
+            ? trim((string) preg_replace('/\s+/u', ' ', SimpleRichText::sanitize($text)))
+            : trim((string) preg_replace("/[ \t]+/", ' ', str_replace("\r\n", "\n", $text)));
         if (mb_strlen($text) > self::DESCRIPTION_MAX) {
             throw ValidationException::withMessages([
                 'sectionDescription' => 'A descrição pode ter até '.self::DESCRIPTION_MAX.' caracteres.',
             ]);
         }
         $this->store($report, $sectionKey, 'description', $text === '' ? null : $text, $user);
+    }
+
+    /**
+     * Grava o modelo e a marcação desta secção como padrão da regional: as próximas listas
+     * nascem com eles; as listas que já existem não mudam.
+     */
+    public function saveAsRegionalDefault(BaptismListReport $report, string $sectionKey, User $user): void
+    {
+        if (! self::accepts($sectionKey)) {
+            throw ValidationException::withMessages(['sectionModel' => 'Secção inválida.']);
+        }
+
+        $current = self::config($report, $sectionKey);
+        $after = ['model' => $current['model'], 'marking' => $current['marking']];
+        $before = self::regionalConfig(self::regionalDefaults((int) $report->regional_id), $sectionKey);
+        if ($before === $after) {
+            return;
+        }
+
+        DB::transaction(function () use ($report, $sectionKey, $after) {
+            $regional = Regional::query()->lockForUpdate()->findOrFail($report->regional_id);
+            $meta = $regional->meta ?? [];
+            $defaults = self::cleanDefaults($meta['baptism_list']['section_models'] ?? []);
+            $defaults[$sectionKey] = $after;
+            $defaults = self::cleanDefaults($defaults);
+
+            $list = $meta['baptism_list'] ?? [];
+            if ($defaults === []) {
+                unset($list['section_models']);
+            } else {
+                $list['section_models'] = $defaults;
+            }
+            if ($list === []) {
+                unset($meta['baptism_list']);
+            } else {
+                $meta['baptism_list'] = $list;
+            }
+            $regional->update(['meta' => $meta]);
+        });
+
+        activity()
+            ->performedOn($report)
+            ->causedBy($user)
+            ->event('section_model_default_updated')
+            ->withProperties([
+                'revision' => $report->revision,
+                'regional_id' => $report->regional_id,
+                'section' => $sectionKey,
+                'before' => $before,
+                'after' => $after,
+            ])
+            ->log('Modelo de secção definido como padrão da regional na lista de batismos');
+    }
+
+    /**
+     * Padrões da regional, só o que difere do padrão do sistema.
+     *
+     * @return array<string, array{model?: string, marking?: bool}>
+     */
+    public static function regionalDefaults(int $regionalId): array
+    {
+        $stored = Regional::query()->whereKey($regionalId)->value('meta');
+        $stored = is_string($stored) ? json_decode($stored, true) : $stored;
+        $defaults = is_array($stored) ? ($stored['baptism_list']['section_models'] ?? null) : null;
+
+        return is_array($defaults) ? self::cleanDefaults($defaults) : [];
+    }
+
+    /**
+     * @param  array<string, array{model?: string, marking?: bool}>  $regionalDefaults
+     * @return array{model: string, marking: bool}
+     */
+    public static function regionalConfig(array $regionalDefaults, string $sectionKey): array
+    {
+        return [
+            'model' => $regionalDefaults[$sectionKey]['model'] ?? self::defaultModel($sectionKey),
+            'marking' => $regionalDefaults[$sectionKey]['marking'] ?? self::defaultMarking($sectionKey),
+        ];
+    }
+
+    /**
+     * @param  array<mixed>  $stored
+     * @return array<string, array{model?: string, marking?: bool}>
+     */
+    private static function cleanDefaults(array $stored): array
+    {
+        return array_filter(array_map(
+            fn (array $values) => array_intersect_key($values, ['model' => true, 'marking' => true]),
+            self::normalize($stored),
+        ));
     }
 
     /**
@@ -119,6 +215,38 @@ class BaptismListSectionModels
         return collect($items)->map(fn ($i) => $i->payload['audience_intro'] ?? null)->filter()->first()
             ?? BaptismListReportBuilder::DEFAULT_AUDIENCE_INTROS[$sectionKey]
             ?? null;
+    }
+
+    /**
+     * Reuniões com descrição de público (RCO, RMA, RLA, RLM): eventos com textos de público
+     * diferentes saem em grupos, cada um com a sua descrição, na ordem em que aparecem.
+     * Um texto editado na lista vale para a secção inteira (um grupo só).
+     *
+     * @param  iterable<int, BaptismListReportItem>  $items
+     * @return list<array{intro: string|null, items: Collection<int, BaptismListReportItem>}>
+     */
+    public static function audienceGroups(?BaptismListReport $report, string $sectionKey, iterable $items): array
+    {
+        $items = collect($items)->values();
+        $single = [['intro' => self::description($report, $sectionKey, $items), 'items' => $items]];
+        $config = self::config($report, $sectionKey);
+        if (! in_array($sectionKey, BaptismListReportBuilder::INTRO_LIST_MEETING_SECTIONS, true)
+            || $config['model'] === self::TABLE
+            || $config['description'] !== null) {
+            return $single;
+        }
+
+        $groups = $items
+            ->groupBy(fn ($item) => trim((string) ($item->payload['audience_intro'] ?? '')))
+            ->values();
+        if ($groups->count() < 2) {
+            return $single;
+        }
+
+        return $groups->map(fn ($group) => [
+            'intro' => trim((string) ($group->first()->payload['audience_intro'] ?? '')) ?: null,
+            'items' => $group->values(),
+        ])->all();
     }
 
     /**

@@ -66,6 +66,14 @@ class BaptismListReportPolicy
         return $this->view($user, $report);
     }
 
+    /**
+     * Marcar um ajuste apontado como resolvido (ou reabrir).
+     */
+    public function resolveAnnotations(User $user, BaptismListReport $report): bool
+    {
+        return $user->canMaintainSecretaria() && $this->view($user, $report);
+    }
+
     public const PERMISSION_DELETE = 'excluir_lista_batismos';
 
     public function delete(User $user, BaptismListReport $report): bool

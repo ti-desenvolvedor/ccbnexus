@@ -12,17 +12,23 @@ use App\Models\Regional;
 use App\Models\RegionalNotice;
 use App\Models\RegionalScheduleChange;
 use App\Models\User;
+use App\Services\BaptismListDocumentBlocks;
+use App\Services\BaptismListDocumentLayout;
+use App\Services\BaptismListDocxExporter;
+use App\Services\BaptismListPdfRenderer;
 use App\Services\BaptismListReportBuilder;
 use App\Services\BaptismListReportConfirmation;
-use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Validation\ValidationException;
+use App\Services\BaptismListReportRemoval;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Database\Seeders\CcbReferenceDataSeeder;
 use Database\Seeders\EventTypeAudiencePresetSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
 
 class BaptismListReportTest extends TestCase
@@ -257,6 +263,58 @@ class BaptismListReportTest extends TestCase
         $this->assertNotContains('Ensaio Dez fora', $titles);
         $this->assertContains('Batismo Dez ok', $titles);
         $this->assertSame('2026-11-30', $report->meta['section_periods']['ensaios']['to'] ?? null);
+    }
+
+    public function test_refresh_with_dates_puts_every_section_period_back_to_the_default(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(CcbReferenceDataSeeder::class);
+
+        $regional = Regional::query()->create(['name' => 'Regional Datas', 'slug' => 'regional-datas', 'is_active' => true]);
+        $user = User::factory()->create(['regional_id' => $regional->id]);
+        $user->givePermissionTo(['editar_evento', 'visualizar_relatorios']);
+        Event::query()->create([
+            'regional_id' => $regional->id,
+            'title' => 'Batismo fora da janela curta',
+            'event_type_id' => EventType::query()->where('slug', 'batismo')->value('id'),
+            'starts_at' => Carbon::parse('2026-10-20 18:30:00'),
+            'ends_at' => Carbon::parse('2026-10-20 20:30:00'),
+            'status' => 'published',
+            'include_on_baptism_list' => true,
+            'created_by' => $user->id,
+        ]);
+
+        $builder = app(BaptismListReportBuilder::class);
+        $issue = Carbon::parse('2026-10-15');
+        $default = $builder->defaultSectionPeriods($issue)['batismos'];
+        $report = $builder->generateOrSync($regional->id, $issue, $user, false, [
+            'batismos' => ['from' => '2026-10-15', 'to' => '2026-10-16'],
+        ]);
+        $this->assertSame('2026-10-16', $report->meta['section_periods']['batismos']['to']);
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        $viewer = User::factory()->create(['regional_id' => $regional->id]);
+        $viewer->givePermissionTo('visualizar_relatorios');
+        Livewire::actingAs($viewer)->test(BaptismListReportPage::class)
+            ->set('refreshPeriods', true)
+            ->call('generate')
+            ->assertForbidden();
+        $this->assertSame('2026-10-16', $report->fresh()->meta['section_periods']['batismos']['to']);
+
+        $page = Livewire::actingAs($user)->test(BaptismListReportPage::class)
+            ->assertSee('Atualizar também as datas de todas as secções')
+            ->assertSee('Há 1 secção com período mudado à mão.')
+            ->call('generate');
+        $this->assertSame('2026-10-16', $report->fresh()->meta['section_periods']['batismos']['to']);
+
+        $page->set('refreshPeriods', true)
+            ->call('generate')
+            ->assertSet('refreshPeriods', false)
+            ->assertSee('Hoje todos já estão no padrão.');
+
+        $report = $report->fresh(['items']);
+        $this->assertSame($default, $report->meta['section_periods']['batismos']);
+        $this->assertContains('Batismo fora da janela curta', $report->items->pluck('payload.title')->all());
     }
 
     public function test_builder_includes_standing_and_dated_notices(): void
@@ -658,10 +716,10 @@ class BaptismListReportTest extends TestCase
             'sections' => $sections,
         ])->render();
 
-        $this->assertStringContainsString(\App\Services\BaptismListDocumentLayout::marginCss(), $html);
-        $this->assertStringContainsString('font-size: '.\App\Services\BaptismListDocumentLayout::BODY_PT.'pt;', $html);
-        $this->assertStringContainsString('padding-right: '.\App\Services\BaptismListDocumentLayout::columnPaddingMm().'mm;', $html);
-        $this->assertStringContainsString('padding-left: '.\App\Services\BaptismListDocumentLayout::columnPaddingMm().'mm;', $html);
+        $this->assertStringContainsString(BaptismListDocumentLayout::marginCss(), $html);
+        $this->assertStringContainsString('font-size: '.BaptismListDocumentLayout::BODY_PT.'pt;', $html);
+        $this->assertStringContainsString('padding-right: '.BaptismListDocumentLayout::columnPaddingMm().'mm;', $html);
+        $this->assertStringContainsString('padding-left: '.BaptismListDocumentLayout::columnPaddingMm().'mm;', $html);
         $this->assertStringContainsString('col-left', $html);
         $this->assertStringContainsString('col-right', $html);
         $this->assertStringContainsString('Gerado em 19/10/2026 13:20', $html);
@@ -681,6 +739,26 @@ class BaptismListReportTest extends TestCase
         $this->assertStringStartsWith('%PDF', $pdf);
         $this->assertStringContainsString('/BaseFont /LiberationSansNarrow', $pdf);
         $this->assertStringNotContainsString('DejaVu', $pdf);
+
+        $docxPath = tempnam(sys_get_temp_dir(), 'lista');
+        file_put_contents($docxPath, app(BaptismListDocxExporter::class)->binary($report, BaptismListDocumentBlocks::orderedSections($report)));
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($docxPath));
+        $document = (string) $zip->getFromName('word/document.xml');
+        $this->assertStringContainsString('<w:titlePg', $document);
+        preg_match_all('/<w:footerReference w:type="(\w+)" r:id="(\w+)"/', $document, $refs, PREG_SET_ORDER);
+        $this->assertEqualsCanonicalizing(['first', 'default'], array_column($refs, 1));
+        $rels = (string) $zip->getFromName('word/_rels/document.xml.rels');
+        foreach ($refs as [, $type, $rid]) {
+            $this->assertMatchesRegularExpression('/Id="'.$rid.'"[^>]*Target="(footer\d+\.xml)"/', $rels);
+            preg_match('/Id="'.$rid.'"[^>]*Target="(footer\d+\.xml)"/', $rels, $target);
+            $footer = (string) $zip->getFromName('word/'.$target[1]);
+            $this->assertStringContainsString('Gerado em 19/10/2026 13:20', $footer, "Rodapé {$type} sem a data de geração.");
+            $this->assertStringContainsString('Vide o verso.', $footer, "Rodapé {$type} sem «Vide o verso».");
+            $this->assertStringContainsString('PAGE', $footer, "Rodapé {$type} sem número de página.");
+        }
+        $zip->close();
+        @unlink($docxPath);
 
         Carbon::setTestNow();
     }
@@ -1115,7 +1193,7 @@ class BaptismListReportTest extends TestCase
             'deletion_reason' => 'Lista gerada com a data de emissão errada.',
         ]);
         $this->assertDatabaseHas('baptism_list_report_checks', ['baptism_list_report_id' => $report->id]);
-        $log = \Spatie\Activitylog\Models\Activity::query()
+        $log = Activity::query()
             ->where('subject_type', BaptismListReport::class)
             ->where('subject_id', $report->id)
             ->where('event', 'deleted')
@@ -1161,7 +1239,7 @@ class BaptismListReportTest extends TestCase
 
         $user->givePermissionTo('excluir_lista_batismos');
         try {
-            app(\App\Services\BaptismListReportRemoval::class)->delete($report, $user, '', $other->id);
+            app(BaptismListReportRemoval::class)->delete($report, $user, '', $other->id);
             $this->fail('A exclusão cruzou a regional ativa.');
         } catch (AuthorizationException) {
         }
@@ -1174,7 +1252,7 @@ class BaptismListReportTest extends TestCase
         [$regional, $user, $report] = $this->draftBulletin();
         $admin = User::factory()->create(['regional_id' => $regional->id]);
         $admin->givePermissionTo(['editar_evento', 'visualizar_relatorios', 'excluir_lista_batismos']);
-        $removal = app(\App\Services\BaptismListReportRemoval::class);
+        $removal = app(BaptismListReportRemoval::class);
         app(BaptismListReportConfirmation::class)->check($report, $user, $regional->id);
         $removal->delete($report, $admin, '', $regional->id);
         session(['nexus.active_regional_id' => $regional->id]);
@@ -1215,8 +1293,8 @@ class BaptismListReportTest extends TestCase
     public function test_pdf_falls_back_to_html_when_word_conversion_is_unavailable(): void
     {
         [, $user, $report] = $this->draftBulletin();
-        $renderer = app(\App\Services\BaptismListPdfRenderer::class);
-        $sections = \App\Services\BaptismListDocumentBlocks::orderedSections($report);
+        $renderer = app(BaptismListPdfRenderer::class);
+        $sections = BaptismListDocumentBlocks::orderedSections($report);
 
         config(['nexus.baptism_pdf.soffice' => null]);
         $this->assertNull($renderer->fromWord($report, $sections));
@@ -1239,11 +1317,11 @@ class BaptismListReportTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(BaptismListReportPage::class)
-            ->assertSeeHtml('toggleItem('.$item->id.')')
+            ->assertSeeHtml('baptism-item-row-'.$item->id)
             ->call('hideSection', 'batismos')
             ->assertSee('Secção oculta')
             ->assertSee('Mostrar secção')
-            ->assertDontSeeHtml('toggleItem('.$item->id.')');
+            ->assertDontSeeHtml('baptism-item-row-'.$item->id);
 
         Event::query()->create([
             'regional_id' => $regional->id,
@@ -1271,6 +1349,51 @@ class BaptismListReportTest extends TestCase
             ->call('showSection', 'batismos');
         $this->assertTrue($revision->fresh('items')->items->where('section_key', 'batismos')->every(fn ($i) => $i->is_visible));
         $this->assertSame([], $revision->fresh()->meta['hidden_sections']);
+    }
+
+    public function test_listing_counts_visible_and_hidden_items_and_confirms_before_toggling(): void
+    {
+        [$regional, $user, $report] = $this->draftBulletin();
+        $batismos = $report->items->where('section_key', 'batismos')->values();
+        $item = $batismos->first();
+        session(['nexus.active_regional_id' => $regional->id]);
+
+        $page = Livewire::actingAs($user)
+            ->test(BaptismListReportPage::class)
+            ->assertSeeHtml('data-baptism-visibility-confirm')
+            ->assertSee($batismos->count().' '.($batismos->count() === 1 ? 'visível' : 'visíveis'))
+            ->assertSee('0 ocultos')
+            ->assertDontSeeHtml('wire:click="toggleItem');
+
+        $this->assertCount(1, $batismos);
+        $page->call('toggleItem', $item->id);
+
+        $this->assertFalse($item->fresh()->is_visible);
+        $page->assertSee('0 visíveis')
+            ->assertSee('1 oculto')
+            ->assertSeeHtml('bg-red-600 text-white')
+            ->assertSee('Mostrar secção');
+    }
+
+    public function test_item_visibility_cannot_be_toggled_by_another_regional(): void
+    {
+        [, , $report] = $this->draftBulletin();
+        $item = $report->items->firstWhere('section_key', 'batismos');
+        $other = Regional::query()->create([
+            'name' => 'Regional Vizinha',
+            'slug' => 'regional-vizinha-toggle',
+            'is_active' => true,
+        ]);
+        $neighbor = User::factory()->create(['regional_id' => $other->id]);
+        $neighbor->givePermissionTo(['editar_evento', 'visualizar_relatorios']);
+        session(['nexus.active_regional_id' => $other->id]);
+
+        Livewire::actingAs($neighbor)
+            ->test(BaptismListReportPage::class)
+            ->call('toggleItem', $item->id)
+            ->assertForbidden();
+
+        $this->assertTrue($item->fresh()->is_visible);
     }
 
     public function test_listagem_shows_bulletin_text_sections_even_when_empty(): void

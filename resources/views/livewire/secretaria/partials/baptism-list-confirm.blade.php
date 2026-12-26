@@ -12,7 +12,7 @@
 @endphp
 
 @if ($report && in_array($screen, ['listagem', 'versoes'], true))
-    <section aria-labelledby="confirm-baptism-heading" class="rounded-xl border border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-950">
+    <section aria-labelledby="confirm-baptism-heading" data-tour="baptism-verification" class="rounded-xl border border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-950">
         <div class="flex items-start gap-3">
             <span class="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">{!! $checkIcon !!}</span>
             <div class="min-w-0">
@@ -81,7 +81,7 @@
             </ul>
         @endif
 
-        <div class="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
+        <div class="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800" data-tour="baptism-approval">
             <div class="flex items-start gap-3">
                 <span class="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-700 dark:bg-slate-800 dark:text-primary-100">{!! $sealIcon !!}</span>
                 <div class="min-w-0">

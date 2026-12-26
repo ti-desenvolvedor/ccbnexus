@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BaptismListShareLink;
 use App\Services\BaptismListSharedPage;
 use App\Services\BaptismListSharedReview;
 use App\Services\BaptismListShareLinks;
@@ -24,8 +25,15 @@ class BaptismListSharedController extends Controller
         if (! $link) {
             return $this->unavailable(
                 __('Link indisponível'),
-                __('Este link de revisão expirou, foi revogado ou não existe. Peça um link novo à secretaria.'),
+                $request->routeIs('baptism-list.shared.approved')
+                    ? __('Este link da versão aprovada expirou, foi revogado ou não existe. Peça um link novo à secretaria.')
+                    : __('Este link de revisão expirou, foi revogado ou não existe. Peça um link novo à secretaria.'),
             );
+        }
+
+        // Links da aprovada já enviados com /lista/revisao/ continuam valendo e passam ao endereço certo.
+        if ($request->routeIs('baptism-list.shared.approved') !== ($link->kind === BaptismListShareLink::KIND_APPROVED)) {
+            return redirect()->to($link->url());
         }
 
         $report = $links->reportFor($link);
@@ -45,9 +53,10 @@ class BaptismListSharedController extends Controller
 
     public function login(string $token, BaptismListShareLinks $links): RedirectResponse
     {
-        abort_unless($links->resolve($token), 404);
+        $link = $links->resolve($token);
+        abort_unless($link, 404);
 
-        return redirect()->route('baptism-list.shared', $token);
+        return redirect()->to($link->url());
     }
 
     public function check(Request $request, string $token, BaptismListShareLinks $links, BaptismListSharedReview $review): RedirectResponse
@@ -58,10 +67,10 @@ class BaptismListSharedController extends Controller
         try {
             $review->check($link, (int) $request->input('report'), $request->user());
         } catch (ValidationException $e) {
-            return redirect()->route('baptism-list.shared', $token)->withErrors(['review' => collect($e->errors())->flatten()->first()]);
+            return redirect()->to($link->url())->withErrors(['review' => collect($e->errors())->flatten()->first()]);
         }
 
-        return redirect()->route('baptism-list.shared', $token)->with('shared_status', __('Lista marcada como conferida.'));
+        return redirect()->to($link->url())->with('shared_status', __('Lista marcada como conferida.'));
     }
 
     public function approve(Request $request, string $token, BaptismListShareLinks $links, BaptismListSharedReview $review): RedirectResponse
@@ -72,10 +81,61 @@ class BaptismListSharedController extends Controller
         try {
             $review->approve($link, (int) $request->input('report'), $request->user());
         } catch (ValidationException $e) {
-            return redirect()->route('baptism-list.shared', $token)->withErrors(['review' => collect($e->errors())->flatten()->first()]);
+            return redirect()->to($link->url())->withErrors(['review' => collect($e->errors())->flatten()->first()]);
         }
 
-        return redirect()->route('baptism-list.shared', $token)->with('shared_status', __('Publicação aprovada.'));
+        return redirect()->to($link->url())->with('shared_status', __('Publicação aprovada.'));
+    }
+
+    public function annotate(Request $request, string $token, BaptismListShareLinks $links, BaptismListSharedReview $review): RedirectResponse
+    {
+        $link = $links->resolve($token);
+        abort_unless($link, 404);
+
+        $fields = ['page', 'x', 'y', 'section', 'body', 'guest_name'];
+
+        try {
+            $review->annotate($link, (int) $request->input('report'), $request->user(), $request->only($fields), $request->ip());
+        } catch (ValidationException $e) {
+            return redirect()->to($link->url())
+                ->withErrors(['annotation' => collect($e->errors())->flatten()->first()])
+                ->withInput($request->only($fields));
+        }
+
+        if (! $request->user()) {
+            $request->session()->put('shared_guest_name', trim((string) $request->input('guest_name')));
+        }
+
+        return redirect()->to($link->url())->with('shared_status', __('Ajuste apontado. A secretaria foi avisada e vê o ponto marcado na folha.'));
+    }
+
+    public function resolveAnnotation(Request $request, string $token, int $annotation, BaptismListShareLinks $links, BaptismListSharedReview $review): RedirectResponse
+    {
+        $link = $links->resolve($token);
+        abort_unless($link, 404);
+        $resolved = $request->boolean('resolved', true);
+
+        try {
+            $review->resolveAnnotation($link, (int) $request->input('report'), $annotation, $request->user(), $resolved);
+        } catch (ValidationException $e) {
+            return redirect()->to($link->url())->withErrors(['review' => collect($e->errors())->flatten()->first()]);
+        }
+
+        return redirect()->to($link->url())->with('shared_status', $resolved ? __('Ajuste marcado como resolvido.') : __('Ajuste reaberto.'));
+    }
+
+    public function removeAnnotation(Request $request, string $token, int $annotation, BaptismListShareLinks $links, BaptismListSharedReview $review): RedirectResponse
+    {
+        $link = $links->resolve($token);
+        abort_unless($link, 404);
+
+        try {
+            $review->removeAnnotation($link, (int) $request->input('report'), $annotation, $request->user());
+        } catch (ValidationException $e) {
+            return redirect()->to($link->url())->withErrors(['review' => collect($e->errors())->flatten()->first()]);
+        }
+
+        return redirect()->to($link->url())->with('shared_status', __('Apontamento removido.'));
     }
 
     public function font(string $token, string $file, BaptismListShareLinks $links): Response

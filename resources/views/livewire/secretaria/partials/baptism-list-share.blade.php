@@ -7,6 +7,7 @@
             'tile' => 'bg-primary-50 text-primary-700 ring-primary-100 dark:bg-primary-900/30 dark:text-primary-200 dark:ring-primary-800/60',
             'hint' => __('Sempre a revisão mais recente desta data.'),
             'available' => true,
+            'days' => [\App\Services\BaptismListShareLinks::VALID_DAYS],
         ],
         \App\Models\BaptismListShareLink::KIND_APPROVED => [
             'title' => __('Versão aprovada'),
@@ -16,13 +17,14 @@
                 ? __('Última revisão aprovada (R:rev).', ['rev' => sprintf('%02d', $approvedRevision->revision)])
                 : __('Disponível quando uma revisão desta data for aprovada.'),
             'available' => (bool) $approvedRevision,
+            'days' => \App\Services\BaptismListShareLinks::APPROVED_DAYS,
         ],
     ];
     $activeCount = $shareLinks->count();
     $subtleButton = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-800';
 @endphp
 
-<div class="relative" x-data="{ shareOpen: false }" @keydown.escape.window="shareOpen = false">
+<div class="relative" x-data="{ shareOpen: false }" @keydown.escape.window="shareOpen = false" data-tour="baptism-share">
     <button
         type="button"
         x-on:click="shareOpen = !shareOpen"
@@ -58,7 +60,7 @@
             <div class="min-w-0">
                 <h2 id="share-baptism-heading" class="text-base font-semibold text-slate-900 dark:text-slate-50">{{ __('Compartilhar para revisão') }}</h2>
                 <p class="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
-                    {{ __('Lista de :date · link público, sem login, válido 7 dias.', ['date' => $report->issue_date->format('d/m/Y')]) }}
+                    {{ __('Lista de :date · link público, sem login. Prévia vale 7 dias; versão aprovada, 15 ou 30 dias.', ['date' => $report->issue_date->format('d/m/Y')]) }}
                 </p>
             </div>
             <button type="button" x-on:click="shareOpen = false" aria-label="{{ __('Fechar') }}" class="-mr-2 -mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-400 dark:hover:bg-slate-900">
@@ -146,10 +148,12 @@
                                     <x-nexus.glyph name="external" class="h-4 w-4 text-slate-500 dark:text-slate-400" />
                                     {{ __('Abrir') }}
                                 </a>
-                                <button type="button" wire:click="renewShareLink({{ $link->id }})" wire:loading.attr="disabled" wire:target="renewShareLink" class="{{ $subtleButton }}">
-                                    <x-nexus.glyph name="refresh" class="h-4 w-4 text-slate-500 dark:text-slate-400" />
-                                    {{ __('Renovar 7 dias') }}
-                                </button>
+                                @foreach ($info['days'] as $days)
+                                    <button type="button" wire:click="renewShareLink({{ $link->id }}, {{ $days }})" wire:loading.attr="disabled" wire:target="renewShareLink" class="{{ $subtleButton }}">
+                                        <x-nexus.glyph name="refresh" class="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                                        {{ __('Renovar :days dias', ['days' => $days]) }}
+                                    </button>
+                                @endforeach
                                 <button
                                     type="button"
                                     wire:click="revokeShareLink({{ $link->id }})"
@@ -162,22 +166,27 @@
                             </div>
                         </div>
                     @elseif ($info['available'])
-                        <button
-                            type="button"
-                            wire:click="createShareLink('{{ $kind }}')"
-                            wire:loading.attr="disabled"
-                            wire:target="createShareLink('{{ $kind }}')"
-                            class="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 text-sm font-semibold text-slate-800 hover:border-primary-300 hover:bg-primary-50/60 hover:text-primary-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-60 dark:border-slate-700 dark:text-slate-100 dark:hover:border-primary-700 dark:hover:bg-primary-900/20"
-                        >
-                            <span wire:loading.remove wire:target="createShareLink('{{ $kind }}')" class="inline-flex items-center gap-2">
-                                <x-nexus.glyph name="plus" class="h-4 w-4" />
-                                {{ __('Gerar link') }}
-                            </span>
-                            <span wire:loading.flex wire:target="createShareLink('{{ $kind }}')" class="items-center gap-2">
-                                <x-nexus.glyph name="spinner" class="h-4 w-4 animate-spin" />
-                                {{ __('Gerando…') }}
-                            </span>
-                        </button>
+                        <div class="mt-3 flex gap-2">
+                            @foreach ($info['days'] as $days)
+                                @php($call = count($info['days']) > 1 ? "createShareLink('{$kind}', {$days})" : "createShareLink('{$kind}')")
+                                <button
+                                    type="button"
+                                    wire:click="{{ $call }}"
+                                    wire:loading.attr="disabled"
+                                    wire:target="{{ $call }}"
+                                    class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 text-sm font-semibold text-slate-800 hover:border-primary-300 hover:bg-primary-50/60 hover:text-primary-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-60 dark:border-slate-700 dark:text-slate-100 dark:hover:border-primary-700 dark:hover:bg-primary-900/20"
+                                >
+                                    <span wire:loading.remove wire:target="{{ $call }}" class="inline-flex items-center gap-2">
+                                        <x-nexus.glyph name="plus" class="h-4 w-4" />
+                                        {{ count($info['days']) > 1 ? __('Gerar link por :days dias', ['days' => $days]) : __('Gerar link') }}
+                                    </span>
+                                    <span wire:loading.flex wire:target="{{ $call }}" class="items-center gap-2">
+                                        <x-nexus.glyph name="spinner" class="h-4 w-4 animate-spin" />
+                                        {{ __('Gerando…') }}
+                                    </span>
+                                </button>
+                            @endforeach
+                        </div>
                     @endif
                 </li>
             @endforeach

@@ -6,7 +6,10 @@ use App\Models\Event;
 use App\Models\User;
 use App\Models\WhatsAppNotice;
 use App\Models\WhatsAppNoticeTemplate;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class WhatsAppNoticeService
 {
@@ -19,6 +22,8 @@ class WhatsAppNoticeService
      */
     public function createDraftFromEvent(Event $event, WhatsAppNoticeTemplate $template, User $user, array $overrides = []): WhatsAppNotice
     {
+        $this->assertTemplateFitsEvent($event, $template);
+
         return DB::transaction(function () use ($event, $template, $overrides) {
             $event->loadMissing('whatsappGroups');
             // O destino (grupos) fica só na UI — não entra no texto colado no WhatsApp.
@@ -70,6 +75,10 @@ class WhatsAppNoticeService
 
     public function updateDraftText(WhatsAppNotice $notice, string $bodyFinal): WhatsAppNotice
     {
+        if (! $notice->isDraft()) {
+            throw new InvalidArgumentException(__('Este aviso já foi enviado. Gere um rascunho novo para alterar o texto.'));
+        }
+
         $notice->update([
             'body_final' => $this->stripInternalRouting($bodyFinal),
         ]);
@@ -79,12 +88,63 @@ class WhatsAppNoticeService
 
     public function markSentManual(WhatsAppNotice $notice, User $user): WhatsAppNotice
     {
-        $notice->update([
-            'status' => WhatsAppNotice::STATUS_SENT_MANUAL,
-            'sent_at' => now(),
-            'sent_by' => $user->id,
-        ]);
+        return DB::transaction(function () use ($notice, $user) {
+            $locked = WhatsAppNotice::query()->lockForUpdate()->findOrFail($notice->id);
+            if (! $locked->isDraft()) {
+                throw new InvalidArgumentException(__('Este aviso já foi marcado como enviado.'));
+            }
 
-        return $notice->fresh();
+            $locked->loadMissing('event.whatsappGroups');
+            $snapshot = $locked->target_group_names;
+            if ($snapshot === null) {
+                $snapshot = $locked->event ? $this->targetGroupNames($locked->event) : [];
+            }
+
+            $locked->update([
+                'status' => WhatsAppNotice::STATUS_SENT_MANUAL,
+                'sent_at' => now(),
+                'sent_by' => $user->id,
+                'target_group_names' => $snapshot,
+            ]);
+
+            return $locked->fresh(['sender']);
+        });
+    }
+
+    public function assertTemplateFitsEvent(Event $event, WhatsAppNoticeTemplate $template): void
+    {
+        if (! $template->is_active) {
+            throw new InvalidArgumentException(__('Este modelo está inativo.'));
+        }
+
+        if ($template->regional_id !== null && (int) $template->regional_id !== (int) $event->regional_id) {
+            throw new InvalidArgumentException(__('Este modelo não pertence à regional do evento.'));
+        }
+    }
+
+    public function queueStartsAt(Event $event): ?CarbonInterface
+    {
+        $next = $event->next_open_starts_at ?? null;
+        if (is_string($next) && $next !== '') {
+            return Carbon::parse($next);
+        }
+        if ($next instanceof CarbonInterface) {
+            return $next;
+        }
+
+        return $event->starts_at;
+    }
+
+    public function queueHasPassed(Event $event, ?CarbonInterface $now = null): bool
+    {
+        if (in_array($event->recurrence_frequency, ['weekly', 'monthly_nth', 'yearly'], true)) {
+            if ($event->next_open_starts_at) {
+                return false;
+            }
+
+            return $event->hasEnded($now);
+        }
+
+        return $event->hasEnded($now);
     }
 }

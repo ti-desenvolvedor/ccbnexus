@@ -15,6 +15,8 @@ alwaysApply: false
 
 - Evento “pai” (`is_occurrence=false`) gera ocorrências. Uma data isolada só muda via `EventOccurrenceService` (remarcar, cancelar, voltar à série), com motivo e activity log; vira exceção (`recurrence_original_starts_at`).
 - Guardar a série usa `EventRecurrenceService::reconcileOccurrences` (nunca apagar e recriar tudo): exceções ficam com data, local e situação próprios enquanto a série for recorrente, e o dia original não é recriado.
+- No formulário novo e ao editar, mudar a recorrência mensal alinha `starts_at`/`ends_at` da série (`EventRecurrenceService::alignOpenSeriesStart`) enquanto o fim ainda não passou. Data já encerrada fica como histórico. O mesmo registo continua editável.
+- Ao alterar `starts_at` no formulário ou no drawer, `ends_at` acompanha o período anterior (`EventSchedulePeriod`). Se início e fim forem mudados juntos e o fim continuar depois do início, o período novo prevalece.
 - Limitar volume de geração (ex.: 52 semanal/mensal, 100 anual) e apresentar preview na UI.
 
 ## Público-alvo (cargos)

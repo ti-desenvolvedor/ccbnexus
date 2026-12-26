@@ -4,6 +4,12 @@
     $item = $start ? 'w-full justify-center sm:w-auto' : '';
 @endphp
 <div class="flex gap-2 {{ $start ? 'items-stretch' : 'items-center' }} {{ $justify }}">
+    @can('view', $row)
+        <a href="{{ route('users.show', $row) }}" wire:navigate class="inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-900 {{ $item }}">
+            <x-nexus.glyph name="eye" class="h-4 w-4 shrink-0" />
+            Ver acesso
+        </a>
+    @endcan
     @can('update', $row)
         <a href="{{ route('users.edit', $row) }}" wire:navigate class="inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-900 {{ $item }}">
             <svg class="h-4 w-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">

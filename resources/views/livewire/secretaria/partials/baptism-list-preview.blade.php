@@ -14,7 +14,7 @@
 
     @include('livewire.secretaria.partials.baptism-list-annotations')
 
-    <div class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+    <div class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950" data-tour="baptism-closing-note">
         @include('livewire.secretaria.partials.baptism-list-closing-note')
     </div>
 </section>

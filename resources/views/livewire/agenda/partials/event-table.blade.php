@@ -75,7 +75,7 @@
                             </div>
                         </td>
                         <td class="px-4 py-3 text-right">
-                            <div class="flex flex-wrap justify-end gap-1">
+                            <div class="flex flex-wrap justify-end gap-1" data-tour="agenda-row-actions">
                                 @include('livewire.agenda.partials.event-row-actions', ['e' => $e])
                             </div>
                         </td>

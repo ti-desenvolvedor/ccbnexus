@@ -55,7 +55,7 @@ class AgendaMonthLayout
     /**
      * @return list<array{heading:string,events:list<array{time:string,title:string,type:string,place:string,attendant:string,channels:list<string>,status:?string}>}>
      */
-    public function agenda(AgendaReadResult $result): array
+    public function agenda(AgendaReadResult $result, bool $withEndTime = true): array
     {
         $start = $result->rangeStart?->copy()->timezone(config('app.timezone'))->startOfMonth();
         $end = $result->rangeEnd?->copy()->timezone(config('app.timezone'));
@@ -67,7 +67,7 @@ class AgendaMonthLayout
         foreach ($result->entries() as $event) {
             foreach ($this->overlappingDays($event, $start, $end) as $day) {
                 $key = $day->toDateString();
-                $days[$key][] = $this->agendaRow($event);
+                $days[$key][] = $this->agendaRow($event, $withEndTime);
             }
         }
 
@@ -138,13 +138,15 @@ class AgendaMonthLayout
     }
 
     /**
-     * @return array{time:string,title:string,type:string,place:string,attendant:string,channels:list<string>,status:?string}
+     * @return array{time:string,title:string,type:string,place:string,attendant:string,channels:list<string>,status:?string,color:?string}
      */
-    protected function agendaRow(Event $event): array
+    protected function agendaRow(Event $event, bool $withEndTime = true): array
     {
         $tz = config('app.timezone');
-        $start = $event->starts_at->timezone($tz)->format('H:i');
-        $end = ($event->ends_at ?? $event->starts_at)->timezone($tz)->format('H:i');
+        $time = $event->starts_at->timezone($tz)->format('H:i');
+        if ($withEndTime) {
+            $time .= '–'.($event->ends_at ?? $event->starts_at)->timezone($tz)->format('H:i');
+        }
         $channels = [];
         if ($event->include_on_baptism_list) {
             $channels[] = 'Boletim';
@@ -156,7 +158,7 @@ class AgendaMonthLayout
         return [
             'eventId' => (int) $event->id,
             'editId' => $event->agendaEditId(),
-            'time' => $start.'–'.$end,
+            'time' => $time,
             'title' => AgendaDisplayTitle::from((string) $event->title),
             'type' => $event->eventType?->name ?? '—',
             'place' => $event->meetingRoom?->name ?? $event->location?->name ?? '—',
@@ -165,6 +167,8 @@ class AgendaMonthLayout
             'status' => $this->statusLabel($event),
             'rescheduled' => $event->isRescheduledOccurrence(),
             'past' => $event->hasEnded(),
+            'color' => AgendaReportColors::normalize($event->report_color),
+            'regional' => $event->administration_id === null,
         ];
     }
 

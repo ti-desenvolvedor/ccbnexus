@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Support\DeployProgress;
 use App\Support\FtpCurlUploader;
+use Dotenv\Dotenv;
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
@@ -300,7 +301,7 @@ class PushFtpDeployCommand extends Command
 
         if ($this->option('remote') || $this->option('remote-migrate')) {
             $steps[] = ['migrate', 'SSH: php artisan migrate --force'];
-            $steps[] = ['seed', 'SSH: php artisan nexus:seed-catalog'];
+            $steps[] = ['seed', 'SSH: nexus:seed-catalog (permissões; seeders de dados só se nunca rodaram)'];
         }
 
         $steps[] = ['optimize', 'SSH: artisan optimize'];
@@ -449,7 +450,7 @@ class PushFtpDeployCommand extends Command
         $env = [];
         $dotenv = base_path('.env');
         if (is_file($dotenv)) {
-            foreach (array_keys(\Dotenv\Dotenv::parse((string) file_get_contents($dotenv))) as $key) {
+            foreach (array_keys(Dotenv::parse((string) file_get_contents($dotenv))) as $key) {
                 $env[$key] = false;
             }
         }
