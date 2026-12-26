@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Revisão do caderno anual da agenda (PDF) de uma regional.
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class AgendaReport extends Model
 {
+    use SoftDeletes;
+
     public const STATUS_DRAFT = 'draft';
 
     public const STATUS_APPROVED = 'approved';
@@ -21,6 +24,7 @@ class AgendaReport extends Model
     public const LIGHT_COLUMNS = [
         'id', 'regional_id', 'administration_id', 'year', 'revision', 'status', 'settings', 'event_count', 'created_by',
         'approved_by', 'approved_at', 'rejected_by', 'rejected_at', 'rejection_reason', 'created_at', 'updated_at',
+        'deleted_at', 'deleted_by', 'deletion_reason',
     ];
 
     protected $fillable = [
@@ -38,6 +42,8 @@ class AgendaReport extends Model
         'rejected_by',
         'rejected_at',
         'rejection_reason',
+        'deleted_by',
+        'deletion_reason',
     ];
 
     protected $casts = [
@@ -48,6 +54,7 @@ class AgendaReport extends Model
         'event_count' => 'integer',
         'approved_at' => 'datetime',
         'rejected_at' => 'datetime',
+        'deleted_at' => 'datetime',
     ];
 
     public function regional(): BelongsTo
@@ -73,6 +80,11 @@ class AgendaReport extends Model
     public function rejecter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'rejected_by');
+    }
+
+    public function deleter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by');
     }
 
     public function checks(): HasMany

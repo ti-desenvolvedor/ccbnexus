@@ -423,6 +423,7 @@ class UserAccessPreviewService
         $screens[] = $this->screen('agenda-report', 'Secretaria', 'Relatório da agenda', $canReports, $canReports, [
             $this->action('view', 'Ver', $canReports),
             $this->action('write', 'Gerar, aprovar e compartilhar', $canReports && $canMaintainSecretaria),
+            $this->action('delete', 'Excluir revisão', $canReports && ($super || $this->canNamed($target, 'excluir_relatorio_agenda'))),
         ]);
         $screens[] = $this->screen('quem-atende', 'Secretaria', 'Quem atende', $canReports, $canReports, [
             $this->action('view', 'Ver', $canReports),

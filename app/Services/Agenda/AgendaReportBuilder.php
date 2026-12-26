@@ -64,7 +64,8 @@ class AgendaReportBuilder
         [$regional, $administration, $settings, $document] = $this->compose($user, $activeRegionalId, $year, $input, $administrationId);
 
         $report = DB::transaction(function () use ($regional, $administration, $year, $settings, $document, $user) {
-            $last = AgendaReport::query()
+            // Revisões excluídas mantêm o número, para poderem ser restauradas.
+            $last = AgendaReport::withTrashed()
                 ->forScope($regional->id, $year, $administration?->id)
                 ->lockForUpdate()
                 ->max('revision');

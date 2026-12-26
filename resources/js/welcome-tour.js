@@ -1122,7 +1122,7 @@ const TOURS = {
         {
             selector: '[data-tour="agenda-report-revisions"]',
             title: 'Revisões',
-            description: 'Cada revisão tem estado: rascunho, reprovada ou aprovada. Sem revisão, o vazio explica se você pode gerar ou se a secretaria ainda vai gerar.',
+            description: 'Cada revisão tem estado: rascunho, reprovada ou aprovada. Excluir, para quem pode, pede o motivo na aprovada e fica registrado. Sem revisão, o vazio explica se você pode gerar ou se a secretaria ainda vai gerar.',
         },
         {
             selector: '[data-tour="agenda-report-sheet"]',

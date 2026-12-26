@@ -22,6 +22,7 @@ final class NexusPermissionLabels
         'excluir_catalogo_publico' => 'Excluir itens do catálogo público',
         'visualizar_relatorios' => 'Visualizar relatórios',
         'excluir_lista_batismos' => 'Excluir e restaurar lista de batismos',
+        'excluir_relatorio_agenda' => 'Excluir e restaurar relatório da agenda',
         'gerenciar_regionais' => 'Gerenciar regionais',
         'gerenciar_administracoes' => 'Gerenciar administrações',
         'gerenciar_casas_oracao' => 'Gerenciar casas de oração',

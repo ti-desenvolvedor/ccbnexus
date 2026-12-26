@@ -6,7 +6,9 @@ use App\Models\Administration;
 use App\Models\AgendaReport;
 use App\Models\EventType;
 use App\Models\Regional;
+use App\Policies\AgendaReportPolicy;
 use App\Services\Agenda\AgendaReportBuilder;
+use App\Services\Agenda\AgendaReportRemoval;
 use App\Services\Agenda\AgendaReportReview;
 use App\Services\Agenda\AgendaReportSettings;
 use App\Services\Agenda\AgendaReportShareLinks;
@@ -30,6 +32,8 @@ class AgendaReportPage extends Component
     public array $settings = [];
 
     public string $rejectionReason = '';
+
+    public string $deletion_reason = '';
 
     public bool $pickingEvents = false;
 
@@ -66,6 +70,7 @@ class AgendaReportPage extends Component
         $this->year = $year;
         $this->settings['excluded_events'] = [];
         $this->rejectionReason = '';
+        $this->deletion_reason = '';
         $this->resetErrorBag();
         $this->selectLatest($context);
     }
@@ -192,6 +197,51 @@ class AgendaReportPage extends Component
         $links->revoke($report, $linkId, auth()->user(), $context->activeRegionalId());
     }
 
+    public function deleteReport(int $reportId, AgendaReportRemoval $removal, OrganizationalContextService $context): void
+    {
+        $report = AgendaReport::query()->findOrFail($reportId);
+        $this->authorize('delete', $report);
+        abort_unless($this->ownedByContext($report, $context) && $report->year === $this->year, 403);
+        $this->resetValidation('deletion_reason');
+
+        $label = $report->label().' · '.$report->year;
+        $removal->delete(
+            $report,
+            auth()->user(),
+            $this->deletion_reason,
+            $context->activeRegionalId(),
+            $context->activeAdministrationId(),
+        );
+
+        if ((int) $this->reportId === (int) $report->id) {
+            $this->selectLatest($context);
+        }
+
+        $this->deletion_reason = '';
+        $this->dispatch('agenda-report-deleted');
+        $this->dispatch('nexus-toast', message: __('Revisão :label excluída. Pode ser restaurada em Revisões excluídas.', ['label' => $label]), tone: 'success');
+    }
+
+    public function restoreReport(int $reportId, AgendaReportRemoval $removal, OrganizationalContextService $context): void
+    {
+        $report = AgendaReport::onlyTrashed()->findOrFail($reportId);
+        $this->authorize('restore', $report);
+        abort_unless($this->ownedByContext($report, $context) && $report->year === $this->year, 403);
+
+        $removal->restore(
+            $report,
+            auth()->user(),
+            $context->activeRegionalId(),
+            $context->activeAdministrationId(),
+        );
+
+        $this->reportId = $report->id;
+        $this->dispatch('agenda-report-restored');
+        $this->dispatch('nexus-toast', message: __('Revisão :label restaurada.', [
+            'label' => $report->label().' · '.$report->year,
+        ]), tone: 'success');
+    }
+
     public function render(OrganizationalContextService $context, AgendaReportShareLinks $links, AgendaReportSettings $normalizer, AgendaYearBook $book)
     {
         $user = auth()->user();
@@ -212,6 +262,15 @@ class AgendaReportPage extends Component
         $approvedRevision = $revisions->first(fn (AgendaReport $rev): bool => $rev->isApproved());
         $canGenerate = $regional && $user->can('generate', [AgendaReport::class, $regional, $administration]);
         $canUpdate = $canGenerate && $report && $report->isDraft();
+        $canDeleteRevisions = $regional
+            && ($user->isSuperAdmin() || $user->can(AgendaReportPolicy::PERMISSION_DELETE));
+        $deletedRevisions = $canDeleteRevisions
+            ? AgendaReport::onlyTrashed()
+                ->forScope($regional->id, $this->year, $administration?->id)
+                ->with('deleter:id,name')
+                ->orderByDesc('deleted_at')
+                ->get(['id', 'regional_id', 'administration_id', 'year', 'revision', 'status', 'deleted_at', 'deleted_by', 'deletion_reason'])
+            : collect();
 
         $candidates = [];
         if ($this->pickingEvents && $canGenerate) {
@@ -244,6 +303,8 @@ class AgendaReportPage extends Component
             'canCheck' => $report && $user->can('check', $report),
             'canApprove' => $report && $user->can('approve', $report),
             'canShare' => $report && $user->can('share', $report),
+            'canDeleteRevisions' => (bool) $canDeleteRevisions,
+            'deletedRevisions' => $deletedRevisions,
             'checkedByMe' => $report && $report->checks->contains('user_id', $user->id),
             'settingsDiffer' => $report && $normalizer->normalize($this->settings, $forAdministration) != $normalizer->normalize($report->settings ?? [], $forAdministration),
             'approvedRevision' => $approvedRevision,

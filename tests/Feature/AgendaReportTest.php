@@ -10,6 +10,7 @@ use App\Models\Event;
 use App\Models\Regional;
 use App\Models\User;
 use App\Services\Agenda\AgendaReportBuilder;
+use App\Services\Agenda\AgendaReportRemoval;
 use App\Services\Agenda\AgendaReportReview;
 use App\Services\Agenda\AgendaReportSettings;
 use App\Services\Agenda\AgendaReportShareLinks;
@@ -591,6 +592,194 @@ class AgendaReportTest extends TestCase
         $clerk->update(['administration_id' => $itapecerica->id]);
 
         return [$itapecerica, $cotia, $clerk->fresh()];
+    }
+
+    public function test_admin_soft_deletes_a_revision_and_the_page_opens_the_previous_one(): void
+    {
+        $first = $this->generate();
+        $second = $this->generate();
+        $this->secretary->givePermissionTo('excluir_relatorio_agenda');
+
+        Livewire::actingAs($this->secretary)
+            ->test(AgendaReportPage::class)
+            ->set('year', $this->year)
+            ->assertSet('reportId', $second->id)
+            ->assertSeeHtml('aria-labelledby="agenda-report-delete-title"')
+            ->assertSee('Excluir a revisão R02 de '.$this->year)
+            ->assertDontSeeHtml('id="agenda-report-deleted"')
+            ->call('deleteReport', $second->id)
+            ->assertHasNoErrors()
+            ->assertDispatched('agenda-report-deleted')
+            ->assertSet('reportId', $first->id)
+            ->assertDontSee('Excluir a revisão R02 de '.$this->year)
+            ->assertSeeHtml('id="agenda-report-deleted"')
+            ->assertSeeHtml('agenda-report-restore-target');
+
+        $this->assertSoftDeleted('agenda_reports', ['id' => $second->id, 'deleted_by' => $this->secretary->id]);
+        $this->assertNotSoftDeleted('agenda_reports', ['id' => $first->id]);
+        $this->actingAs($this->secretary)->get(route('secretaria.agenda-report.pdf', $second->id))->assertNotFound();
+        $this->actingAs($this->secretary)->get(route('secretaria.agenda-report.preview', $second->id))->assertNotFound();
+        $this->assertDatabaseHas('activity_log', [
+            'subject_type' => AgendaReport::class,
+            'subject_id' => $second->id,
+            'event' => 'deleted',
+            'description' => 'Relatório da agenda excluído',
+            'causer_id' => $this->secretary->id,
+        ]);
+
+        $third = $this->generate();
+        $this->assertSame(3, $third->revision);
+    }
+
+    public function test_approved_revision_needs_a_reason_to_be_deleted(): void
+    {
+        $report = $this->generate();
+        $this->secretary->givePermissionTo('excluir_relatorio_agenda');
+        $review = app(AgendaReportReview::class);
+        $review->toggleCheck($report, $this->secretary, $this->regional->id);
+        $review->approve($report->fresh(), $this->secretary, $this->regional->id);
+
+        $page = Livewire::actingAs($this->secretary)
+            ->test(AgendaReportPage::class)
+            ->set('year', $this->year)
+            ->call('deleteReport', $report->id)
+            ->assertHasErrors('deletion_reason')
+            ->assertNotDispatched('agenda-report-deleted');
+
+        $this->assertDatabaseHas('agenda_reports', ['id' => $report->id, 'deleted_at' => null]);
+
+        $page->set('deletion_reason', 'Caderno aprovado com o ano errado.')
+            ->call('deleteReport', $report->id)
+            ->assertHasNoErrors()
+            ->assertSet('reportId', null);
+
+        $this->assertSoftDeleted('agenda_reports', [
+            'id' => $report->id,
+            'deletion_reason' => 'Caderno aprovado com o ano errado.',
+        ]);
+        $this->assertSame(1, $report->checks()->count());
+    }
+
+    public function test_delete_refuses_users_without_the_permission_and_another_regional(): void
+    {
+        $report = $this->generate();
+
+        Livewire::actingAs($this->secretary)
+            ->test(AgendaReportPage::class)
+            ->set('year', $this->year)
+            ->assertDontSeeHtml('agenda-report-delete')
+            ->assertDontSeeHtml('id="agenda-report-deleted"')
+            ->call('deleteReport', $report->id)
+            ->assertForbidden();
+
+        $reader = $this->user($this->regional, ['visualizar_relatorios']);
+        Livewire::actingAs($reader)
+            ->test(AgendaReportPage::class)
+            ->set('year', $this->year)
+            ->assertDontSeeHtml('agenda-report-delete')
+            ->call('deleteReport', $report->id)
+            ->assertForbidden();
+
+        $neighbor = $this->user($this->other, ['editar_evento', 'visualizar_relatorios', 'excluir_relatorio_agenda']);
+        session(['nexus.active_regional_id' => $this->other->id]);
+        Livewire::actingAs($neighbor)
+            ->test(AgendaReportPage::class)
+            ->set('year', $this->year)
+            ->call('deleteReport', $report->id)
+            ->assertForbidden();
+
+        $this->secretary->givePermissionTo('excluir_relatorio_agenda');
+        try {
+            app(AgendaReportRemoval::class)->delete($report, $this->secretary, '', $this->other->id, null);
+            $this->fail('A exclusão cruzou a regional ativa.');
+        } catch (AuthorizationException) {
+        }
+
+        $this->assertNotSoftDeleted('agenda_reports', ['id' => $report->id]);
+    }
+
+    public function test_deleted_revision_can_be_restored_only_with_the_permission(): void
+    {
+        $report = $this->generate();
+        $review = app(AgendaReportReview::class);
+        $review->toggleCheck($report, $this->secretary, $this->regional->id);
+        $admin = $this->user($this->regional, ['editar_evento', 'visualizar_relatorios', 'excluir_relatorio_agenda']);
+        app(AgendaReportRemoval::class)->delete($report, $admin, '', $this->regional->id, null);
+
+        Livewire::actingAs($this->secretary)
+            ->test(AgendaReportPage::class)
+            ->set('year', $this->year)
+            ->assertDontSeeHtml('id="agenda-report-deleted"')
+            ->call('restoreReport', $report->id)
+            ->assertForbidden();
+        $this->assertSoftDeleted('agenda_reports', ['id' => $report->id]);
+
+        Livewire::actingAs($admin)
+            ->test(AgendaReportPage::class)
+            ->set('year', $this->year)
+            ->assertSeeHtml('id="agenda-report-deleted"')
+            ->assertSee('Excluída por '.$admin->name)
+            ->call('restoreReport', $report->id)
+            ->assertDispatched('agenda-report-restored')
+            ->assertDontSeeHtml('id="agenda-report-deleted"')
+            ->assertSet('reportId', $report->id)
+            ->assertSee('R01');
+
+        $restored = AgendaReport::query()->findOrFail($report->id);
+        $this->assertNull($restored->deleted_by);
+        $this->assertSame(1, $restored->checks()->count());
+        $this->assertDatabaseHas('activity_log', [
+            'subject_type' => AgendaReport::class,
+            'subject_id' => $report->id,
+            'event' => 'restored',
+            'causer_id' => $admin->id,
+        ]);
+    }
+
+    public function test_deleting_the_approved_revision_updates_the_public_approved_link(): void
+    {
+        $first = $this->generate();
+        $review = app(AgendaReportReview::class);
+        $review->toggleCheck($first, $this->secretary, $this->regional->id);
+        $review->approve($first->fresh(), $this->secretary, $this->regional->id);
+        $second = $this->generate();
+        $review->toggleCheck($second, $this->secretary, $this->regional->id);
+        $review->approve($second->fresh(), $this->secretary, $this->regional->id);
+
+        $links = app(AgendaReportShareLinks::class);
+        $approvedLink = $links->create($second, $this->secretary, AgendaReportShareLink::KIND_APPROVED, $this->regional->id);
+        $previewLink = $links->create($second, $this->secretary, AgendaReportShareLink::KIND_PREVIEW, $this->regional->id);
+        $this->assertSame($second->id, $links->reportFor($approvedLink)?->id);
+        $this->assertSame($second->id, $links->reportFor($previewLink)?->id);
+
+        $admin = $this->user($this->regional, ['editar_evento', 'visualizar_relatorios', 'excluir_relatorio_agenda']);
+        app(AgendaReportRemoval::class)->delete($second, $admin, 'Aprovada com eventos de outro ano.', $this->regional->id, null);
+
+        $this->assertSame($first->id, $links->reportFor($approvedLink->fresh())?->id);
+        $this->assertSame($first->id, $links->reportFor($previewLink->fresh())?->id);
+    }
+
+    public function test_administration_book_cannot_be_deleted_from_the_regional_context(): void
+    {
+        [$itapecerica, , $clerk] = $this->administrations();
+        session(['nexus.active_administration_id' => $itapecerica->id]);
+        $own = app(AgendaReportBuilder::class)->generate($clerk, $this->regional->id, $this->year, [], $itapecerica->id);
+
+        $admin = User::factory()->create(['regional_id' => $this->regional->id, 'is_super_admin' => true]);
+        session()->forget('nexus.active_administration_id');
+        Livewire::actingAs($admin)
+            ->test(AgendaReportPage::class)
+            ->set('year', $this->year)
+            ->call('deleteReport', $own->id)
+            ->assertForbidden();
+
+        try {
+            app(AgendaReportRemoval::class)->delete($own, $admin, '', $this->regional->id, null);
+            $this->fail('A exclusão cruzou o caderno da administração.');
+        } catch (AuthorizationException) {
+        }
+
+        $this->assertNotSoftDeleted('agenda_reports', ['id' => $own->id]);
     }
 
     /**

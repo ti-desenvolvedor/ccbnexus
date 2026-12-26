@@ -38,6 +38,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'visualizar_relatorios',
             // Lista de batismos: excluir e restaurar revisões. Só o Administrador por omissão.
             'excluir_lista_batismos',
+            // Relatório da agenda: excluir e restaurar revisões. Só o Administrador por omissão.
+            'excluir_relatorio_agenda',
 
             // Organização / infraestrutura (domínio CCB Nexus)
             'gerenciar_regionais',

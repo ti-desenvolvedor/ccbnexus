@@ -62,6 +62,34 @@ class AgendaReportPolicy
      */
     public function share(User $user, AgendaReport $report): bool
     {
-        return $user->canMaintainSecretaria() && $this->view($user, $report);
+        return ! $report->trashed() && $user->canMaintainSecretaria() && $this->view($user, $report);
+    }
+
+    public const PERMISSION_DELETE = 'excluir_relatorio_agenda';
+
+    public function delete(User $user, AgendaReport $report): bool
+    {
+        if ($report->trashed()) {
+            return false;
+        }
+
+        if (! $user->isSuperAdmin() && ! $user->can(self::PERMISSION_DELETE)) {
+            return false;
+        }
+
+        return $this->view($user, $report);
+    }
+
+    public function restore(User $user, AgendaReport $report): bool
+    {
+        if (! $report->trashed()) {
+            return false;
+        }
+
+        if (! $user->isSuperAdmin() && ! $user->can(self::PERMISSION_DELETE)) {
+            return false;
+        }
+
+        return $this->view($user, $report);
     }
 }

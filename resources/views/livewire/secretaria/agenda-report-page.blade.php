@@ -299,13 +299,20 @@
                 @else
                     <ul class="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
                         @foreach ($revisions as $rev)
-                            @php([$badgeLabel, $badgeClass] = $statusBadge($rev))
-                            <li wire:key="agenda-rev-{{ $rev->id }}">
+                            @php
+                                [$badgeLabel, $badgeClass] = $statusBadge($rev);
+                                $deleteTarget = [
+                                    'id' => $rev->id,
+                                    'label' => $rev->label().' · '.$year,
+                                    'approved' => $rev->isApproved(),
+                                ];
+                            @endphp
+                            <li wire:key="agenda-rev-{{ $rev->id }}" class="flex flex-col sm:flex-row sm:items-center {{ $report?->id === $rev->id ? 'bg-primary-50 dark:bg-primary-900/20' : '' }}">
                                 <button
                                     type="button"
                                     wire:click="selectRevision({{ $rev->id }})"
                                     aria-current="{{ $report?->id === $rev->id ? 'true' : 'false' }}"
-                                    class="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 sm:px-5 {{ $report?->id === $rev->id ? 'bg-primary-50 dark:bg-primary-900/20' : 'hover:bg-slate-50 dark:hover:bg-slate-900' }}"
+                                    class="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 sm:px-5 {{ $report?->id === $rev->id ? '' : 'hover:bg-slate-50 dark:hover:bg-slate-900' }}"
                                 >
                                     <span class="w-10 shrink-0 text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">{{ $rev->label() }}</span>
                                     <span class="min-w-0 flex-1">
@@ -322,11 +329,54 @@
                                     </span>
                                     <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $badgeClass }}">{{ $badgeLabel }}</span>
                                 </button>
+                                @if ($canDeleteRevisions)
+                                    <button
+                                        type="button"
+                                        x-data
+                                        x-on:click="$dispatch('agenda-report-delete-target', @js($deleteTarget)); $dispatch('open-modal', 'agenda-report-delete')"
+                                        aria-label="{{ __('Excluir a revisão :rev de :year', ['rev' => $rev->label(), 'year' => $year]) }}"
+                                        class="mx-4 mb-3 inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-200 px-4 text-sm font-semibold text-rose-800 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 sm:mb-0 sm:ml-0 dark:border-rose-900 dark:text-rose-200"
+                                    >
+                                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>
+                                        {{ __('Excluir') }}
+                                    </button>
+                                @endif
                             </li>
                         @endforeach
                     </ul>
                 @endif
             </section>
+
+            @if ($canDeleteRevisions && $deletedRevisions->isNotEmpty())
+                <section aria-labelledby="agenda-report-deleted" data-tour="agenda-report-deleted" class="rounded-xl border border-dashed border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-950">
+                    <div class="border-b border-slate-200 px-4 py-3 sm:px-5 dark:border-slate-800">
+                        <h2 id="agenda-report-deleted" class="text-base font-semibold text-slate-900 dark:text-slate-50">{{ __('Revisões excluídas de :year', ['year' => $year]) }}</h2>
+                        <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('Só quem pode excluir revisões vê esta área. Restaurar devolve a revisão como estava.') }}</p>
+                    </div>
+                    <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+                        @foreach ($deletedRevisions as $deleted)
+                            @php($deletedLabel = $deleted->label().' · '.$year)
+                            <li wire:key="agenda-deleted-{{ $deleted->id }}" class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ $deletedLabel }}</p>
+                                    <p class="text-sm text-slate-600 dark:text-slate-300">
+                                        {{ __('Excluída') }}{{ $deleted->deleter ? ' '.__('por').' '.$deleted->deleter->name : '' }} · {{ $deleted->deleted_at->timezone($tz)->format('d/m/Y H:i') }}
+                                    </p>
+                                    @if ($deleted->deletion_reason)
+                                        <p class="mt-0.5 text-sm text-slate-600 dark:text-slate-300">{{ __('Motivo:') }} {{ $deleted->deletion_reason }}</p>
+                                    @endif
+                                </div>
+                                <button
+                                    type="button"
+                                    x-data
+                                    x-on:click="$dispatch('agenda-report-restore-target', @js(['id' => $deleted->id, 'label' => $deletedLabel])); $dispatch('open-modal', 'agenda-report-restore')"
+                                    class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-800 dark:text-primary-300"
+                                >{{ __('Restaurar') }}</button>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
         </div>
 
         <aside aria-label="{{ __('Folha e aprovação') }}" data-tour="agenda-report-sheet" class="min-w-0 xl:sticky xl:top-20">
@@ -456,4 +506,8 @@
             @endif
         </aside>
     </div>
+
+    @if ($canDeleteRevisions)
+        @include('livewire.secretaria.partials.agenda-report-delete-modal')
+    @endif
 </div>

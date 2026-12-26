@@ -77,6 +77,8 @@ class UserAccessPreviewServiceTest extends TestCase
         $this->assertTrue($notices['open']);
         $this->assertTrue($this->actionAllowed($notices, 'write'));
         $this->assertTrue($this->actionAllowed($baptism, 'write'));
+        $this->assertFalse($this->actionAllowed($baptism, 'delete'));
+        $this->assertFalse($this->actionAllowed($this->screen($map, 'agenda-report'), 'delete'));
         $this->assertFalse($this->screen($map, 'users')['open']);
         $this->assertContains('Editar eventos', array_column($map['permissions'], 'label'));
         $this->assertContains('Papel Secretaria', $this->permissionSources($map, 'editar_evento'));
@@ -94,6 +96,7 @@ class UserAccessPreviewServiceTest extends TestCase
         $this->assertSame(UserAccessPreviewService::SUPER_ADMIN_NOTE, $map['super_admin_note']);
         $this->assertSame(count($map['screens']), $map['open_screen_count']);
         $this->assertTrue($this->actionAllowed($this->screen($map, 'events'), 'edit'));
+        $this->assertTrue($this->actionAllowed($this->screen($map, 'agenda-report'), 'delete'));
         $this->assertTrue($this->actionAllowed($this->screen($map, 'users'), 'impersonate'));
         $this->assertTrue($this->screen($map, 'messages-analyze')['open']);
     }
